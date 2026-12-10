@@ -35,10 +35,11 @@ WORKDIR /app
 # reads uv.lock as-is (no re-resolution) and emits a fully pinned, hash-verified
 # requirements set; `--no-deps` then installs exactly that set. This is a
 # separate layer from the source copy so dependency installs stay cached when
-# only application code changes.
+# only application code changes. `inference-google` adds the Gemini SDK that
+# the cloud engine needs for the Render Blueprint's Gemini model (render.yaml).
 COPY pyproject.toml uv.lock README.md ./
 RUN pip install --no-cache-dir uv && \
-    uv export --frozen --no-dev --extra server --no-emit-project > requirements.txt && \
+    uv export --frozen --no-dev --extra server --extra inference-google --no-emit-project > requirements.txt && \
     uv pip install --system --no-deps -r requirements.txt && \
     uv pip install --system --no-deps "maturin>=1.12.6,<2"
 

@@ -2147,3 +2147,52 @@ class TestConfiguredModelOrdering:
         returned = [m["id"] for m in resp.json()["data"]]
         assert "not-installed" not in returned
         assert returned == self._MODELS
+
+
+class TestCloudOnlyServerModel:
+    """A cloud-only server must still give the web UI a model to chat with.
+
+    ``jarvis serve --engine cloud --model <cloud model>`` (the Render
+    Blueprint) has no local models. Direct cloud models are filtered out of
+    /v1/models, so the picker was empty and the UI disabled sending.
+    """
+
+    _MODEL = "gemini-flash-lite-latest"
+
+    @pytest.fixture(autouse=True)
+    def _isolated_cloud_keys(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "openjarvis.server.cloud_router._CLOUD_ENV_FILE",
+            tmp_path / "cloud-keys.env",
+        )
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            monkeypatch.delenv(name, raising=False)
+
+    def _list(self, engine_models: list[str], *, is_cloud: bool) -> list[str]:
+        engine = _make_engine(models=engine_models)
+        # The real CloudEngine marks itself as cloud; the filter relies on it.
+        engine.is_cloud = is_cloud
+        app = create_app(engine, self._MODEL, config=_test_config())
+        with patch(
+            "openjarvis.server.cloud_router.list_local_models",
+            new_callable=AsyncMock,
+        ) as list_local_models:
+            list_local_models.return_value = []
+            resp = TestClient(app).get("/v1/models")
+        assert resp.status_code == 200
+        return [m["id"] for m in resp.json()["data"]]
+
+    def test_offers_the_server_cloud_model_when_its_key_is_set(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+        models = self._list(["gemini-3-flash", "gemini-2.5-pro"], is_cloud=True)
+
+        assert models == [self._MODEL]
+
+    def test_does_not_offer_a_cloud_model_without_its_key(self):
+        assert self._list(["gemini-3-flash", "gemini-2.5-pro"], is_cloud=True) == []
+
+    def test_local_models_keep_the_cloud_model_out_of_the_picker(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+        assert self._list(["qwen2.5:14b"], is_cloud=False) == ["qwen2.5:14b"]

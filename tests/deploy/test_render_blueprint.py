@@ -75,13 +75,13 @@ def test_render_selects_cloud_engine_through_the_serve_cli(tmp_path: Path) -> No
         "--engine",
         "cloud",
         "--model",
-        "gpt-4o-mini",
+        "gemini-flash-lite-latest",
     ]
     parsed = serve.make_context("serve", args[1:])
     assert parsed.params["host"] == "0.0.0.0"
     assert parsed.params["port"] == 10000
     assert parsed.params["engine_key"] == "cloud"
-    assert parsed.params["model_name"] == "gpt-4o-mini"
+    assert parsed.params["model_name"] == "gemini-flash-lite-latest"
     assert "OPENJARVIS_ENGINE" not in _env_vars(service)
     assert _env_vars(service)["PORT"] == {"key": "PORT", "value": "10000"}
 
@@ -137,11 +137,25 @@ def test_render_contract_requires_one_supported_cloud_provider() -> None:
     assert service["runtime"] == "docker"
     assert service["dockerfilePath"] == "./deploy/docker/Dockerfile"
     assert service["healthCheckPath"] == "/health"
-    assert env["OPENAI_API_KEY"] == {"key": "OPENAI_API_KEY", "sync": False}
+    assert env["GEMINI_API_KEY"] == {"key": "GEMINI_API_KEY", "sync": False}
     # Every sync:false entry is mandatory during initial Blueprint creation.
     assert [
         item["key"] for item in service["envVars"] if item.get("sync") is False
-    ] == ["OPENAI_API_KEY"]
+    ] == ["GEMINI_API_KEY"]
+
+
+def test_render_gemini_model_is_routed_to_the_google_client() -> None:
+    """The Blueprint's model must reach Gemini, whose SDK the image installs."""
+    from openjarvis.engine.cloud import _is_google_model
+
+    command = shlex.split(_service()["dockerCommand"])
+    model = command[command.index("--model") + 1]
+
+    assert _is_google_model(model)
+    # The cloud engine silently skips the Gemini client when google-genai is
+    # missing, so the image must install the extra that provides it.
+    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    assert "--extra inference-google" in dockerfile
 
 
 def test_render_free_tier_ephemeral_storage_is_explicitly_documented() -> None:

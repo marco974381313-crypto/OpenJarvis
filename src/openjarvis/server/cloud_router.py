@@ -97,6 +97,25 @@ def get_provider(model: str) -> str | None:
     return None
 
 
+_PROVIDER_KEY_NAMES: dict[str, tuple[str, ...]] = {
+    "openai": ("OPENAI_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY",),
+    "google": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "minimax": ("MINIMAX_API_KEY",),
+    "atlascloud": ("ATLASCLOUD_API_KEY",),
+}
+
+
+def has_cloud_key(model: str) -> bool:
+    """Return True if ``stream_cloud`` has an API key for *model*'s provider."""
+    names = _PROVIDER_KEY_NAMES.get(get_provider(model) or "", ())
+    if not names:
+        return False
+    keys = _load_keys()
+    return any(keys.get(name) for name in names)
+
+
 def is_cloud_model(model: str) -> bool:
     """Return True if the model is served by a cloud provider."""
     return get_provider(model) is not None

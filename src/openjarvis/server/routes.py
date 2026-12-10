@@ -1219,7 +1219,11 @@ async def list_models(request: Request) -> ModelListResponse:
     configured LiteLLM engine remain here because LiteLLM owns their routing
     and may use provider-qualified IDs that resemble OpenRouter IDs.
     """
-    from openjarvis.server.cloud_router import is_cloud_model, list_local_models
+    from openjarvis.server.cloud_router import (
+        has_cloud_key,
+        is_cloud_model,
+        list_local_models,
+    )
 
     # Prefer engine.list_models() so mock engines work in tests.
     # Filter out direct-cloud model IDs that may appear via MultiEngine, but
@@ -1250,6 +1254,18 @@ async def list_models(request: Request) -> ModelListResponse:
     active_model = getattr(request.app.state, "model", "")
     if active_model and active_model in model_ids:
         model_ids = [active_model] + [m for m in model_ids if m != active_model]
+    elif (
+        not model_ids
+        and active_model
+        and is_cloud_model(active_model)
+        and has_cloud_key(active_model)
+    ):
+        # A cloud-only server (e.g. the Render Blueprint, which runs
+        # `jarvis serve --engine cloud --model <cloud model>`) has no local
+        # models, so the filter above empties the picker and the web UI
+        # disables sending ("Pick a model first"). Offer the model the server
+        # was started with, since its provider key is configured.
+        model_ids = [active_model]
 
     return ModelListResponse(
         data=[

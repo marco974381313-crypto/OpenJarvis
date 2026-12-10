@@ -1,65 +1,65 @@
 ---
 name: roblox-datastores
-description: "Save and load persistent Roblox player data safely with DataStoreService. Covers loading with retries, defaults and migrations, UpdateAsync, autosave plus PlayerRemoving plus BindToClose, session locking against duplication, request budgets and limits, serializing Vector3, Color3 and other types, OrderedDataStore leaderboards, MemoryStoreService, data versioning and recovery, and ProfileStore. Use this skill whenever the user wants to save coins, stats, inventories, pets or settings in a Roblox game, mentions DataStore, GetAsync, SetAsync, UpdateAsync, ProfileService or ProfileStore, global leaderboards, or reports data loss, data wipes, item duplication or \"DataStore request was added to queue\" warnings."
+description: "Sauvegarder et charger en toute sécurité les données persistantes des joueurs Roblox avec DataStoreService. Couvre le chargement avec réessais, valeurs par défaut et migrations, UpdateAsync, la sauvegarde automatique avec PlayerRemoving et BindToClose, le verrouillage de session contre la duplication, les budgets de requêtes et limites, la sérialisation de Vector3, Color3 et autres types, les classements OrderedDataStore, MemoryStoreService, l'historique des versions et ProfileStore. Utilise cette skill dès que l'utilisateur veut sauvegarder des pièces, stats, inventaires, pets ou réglages dans un jeu Roblox, mentionne DataStore, GetAsync, SetAsync, UpdateAsync, ProfileService ou ProfileStore, les classements globaux, ou signale des pertes de données, des remises à zéro, des duplications d'objets ou des avertissements « DataStore request was added to queue »."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, datastore, persistence, gamedev]
 ---
 
-# Roblox DataStores
+# DataStores Roblox
 
-Goal: player data that never wipes, never duplicates, and survives server shutdowns and throttling. Data loss is the most damaging bug a Roblox game can ship, so favor safety over cleverness.
+Objectif : des données de joueurs qui ne s'effacent jamais, ne se dupliquent jamais, et survivent aux arrêts de serveur et au bridage des requêtes. La perte de données est le bug le plus grave qu'un jeu Roblox puisse livrer : privilégie la sécurité à l'astuce.
 
-## 1. Pick the right storage
+## 1. Choisir le bon stockage
 
-| Need | Use |
+| Besoin | Utiliser |
 |---|---|
-| Per-player progress (coins, inventory, settings) | `DataStoreService:GetDataStore(name)`: one key per player holding one table |
-| Global "top 100" leaderboard | `GetOrderedDataStore(name)`: integer values only, read with `GetSortedAsync` |
-| Short-lived cross-server state (matchmaking queues, live events, locks) | `MemoryStoreService` (`SortedMap`, `Queue`, `HashMap`): fast, with an expiration on every item |
-| Cross-server signals (announcements, "player X joined server Y") | `MessagingService` (see `roblox-networking`) |
-| Trading, purchases, or anything that must never duplicate | A session-locked store: the ProfileStore library, or the lock pattern in section 6 |
+| Progression par joueur (pièces, inventaire, réglages) | `DataStoreService:GetDataStore(name)` : une clé par joueur contenant une seule table |
+| Classement global « top 100 » | `GetOrderedDataStore(name)` : valeurs entières uniquement, lues avec `GetSortedAsync` |
+| État temporaire partagé entre serveurs (files de matchmaking, événements en direct, verrous) | `MemoryStoreService` (`SortedMap`, `Queue`, `HashMap`) : rapide, avec une expiration sur chaque élément |
+| Signaux entre serveurs (annonces, « le joueur X a rejoint le serveur Y ») | `MessagingService` (voir `roblox-networking`) |
+| Échanges, achats, ou tout ce qui ne doit jamais se dupliquer | Un stockage avec verrou de session : la bibliothèque ProfileStore, ou le verrou de la section 6 |
 
-DataStores are **server-only**. A client can never read or write them directly. It asks the server through a remote, and the server validates the request.
+Les DataStores sont **réservés au serveur**. Un client ne peut jamais les lire ni les écrire directement : il passe par un remote, et le serveur valide la demande.
 
-## 2. Setup and testing
+## 2. Mise en place et tests
 
-- Publish the place, then in Studio enable **Game Settings → Security → Enable Studio Access to API Services** (menu names can move between Studio versions).
-- Studio playtests read and write the same data as the live game. Test against a separate store name (for example `PlayerData_dev` when `RunService:IsStudio()`) or a separate test place, so testing can't corrupt real players' data.
-- Never rename the production store casually. A new name is an empty store, and every player starts over. Migrate the data instead (section 5).
+- Publie le place, puis active dans Studio **Game Settings → Security → Enable Studio Access to API Services** (les noms de menus peuvent changer selon la version de Studio).
+- Les tests dans Studio lisent et écrivent les mêmes données que le jeu en ligne. Teste sur un autre nom de stockage (par exemple `PlayerData_dev` quand `RunService:IsStudio()`) ou sur un place de test séparé, pour que les tests ne puissent pas corrompre les données des vrais joueurs.
+- Ne renomme jamais le stockage de production à la légère. Un nouveau nom, c'est un stockage vide : tous les joueurs repartent de zéro. Migre les données à la place (section 5).
 
-## 3. Rules for what you can store
+## 3. Ce qu'on peut stocker
 
-- Store values as JSON-compatible data only: strings, numbers, booleans, and tables that are either arrays (1..n, no holes) or dictionaries with **string** keys.
-- These can't be stored: Instances, `Vector3`, `CFrame`, `Color3`, `EnumItem`, functions, metatables, NaN and infinity. Serialize them:
+- Uniquement des données compatibles JSON : chaînes, nombres, booléens, et tables qui sont soit des tableaux (1..n, sans trous), soit des dictionnaires à clés **texte**.
+- Impossible à stocker tel quel : Instances, `Vector3`, `CFrame`, `Color3`, `EnumItem`, fonctions, métatables, NaN et l'infini. Sérialise-les :
 
 ```lua
 local function encodeVector3(v: Vector3) return { v.X, v.Y, v.Z } end
 local function decodeVector3(t) return Vector3.new(t[1], t[2], t[3]) end
 local function encodeColor3(c: Color3) return c:ToHex() end
 local function decodeColor3(s: string) return Color3.fromHex(s) end
--- EnumItem: store item.Name, restore with Enum.Material[name]
+-- EnumItem : stocke item.Name, restaure avec Enum.Material[name]
 ```
 
-- Dictionary keys that are numbers (`items[1001] = true`) get converted or rejected. Use `items["1001"]`.
-- Limits to design around: about 4 MB per value, and 50 characters per key name and per store name. Per-experience storage quotas scale with lifetime users. Check the Creator Docs and the Data Stores Manager in Creator Hub for current numbers, since Roblox revises them.
-- Key by `UserId`, never by username, because usernames change: `` `player_{player.UserId}` ``.
+- Les clés de dictionnaire numériques (`items[1001] = true`) sont converties ou refusées. Utilise `items["1001"]`.
+- Limites à prévoir : environ 4 Mo par valeur, et 50 caractères par nom de clé et par nom de stockage. Les quotas de stockage par expérience augmentent avec le nombre total de joueurs. Vérifie les chiffres actuels dans la Creator Documentation et dans le Data Stores Manager du Creator Hub, car Roblox les révise.
+- Indexe par `UserId`, jamais par pseudo, car les pseudos changent : `` `player_{player.UserId}` ``.
 
-## 4. The core save system
+## 4. Le système de sauvegarde de base
 
-The script below is a complete, safe baseline for a game without trading. It loads with retries, refuses to save data that failed to load (the most common cause of wipes), fills in defaults for new fields, autosaves, saves on leave and on shutdown, and never runs two saves for one player at once.
+Le script ci-dessous est une base complète et sûre pour un jeu sans échanges entre joueurs. Il charge avec réessais, refuse de sauvegarder des données qui n'ont pas pu être chargées (la cause la plus fréquente des remises à zéro), complète les nouveaux champs avec leurs valeurs par défaut, sauvegarde automatiquement, au départ du joueur et à l'arrêt du serveur, et ne lance jamais deux sauvegardes en même temps pour un même joueur.
 
 ```lua
--- ServerScriptService/PlayerData (ModuleScript), required once by a server Script
+-- ServerScriptService/PlayerData (ModuleScript), chargé une fois par un Script serveur
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local STORE_NAME = if RunService:IsStudio() then "PlayerData_dev" else "PlayerData_v1"
 local SCHEMA_VERSION = 1
-local AUTOSAVE_INTERVAL = 120 -- seconds
+local AUTOSAVE_INTERVAL = 120 -- secondes
 local MAX_ATTEMPTS = 4
 
 local store = DataStoreService:GetDataStore(STORE_NAME)
@@ -68,7 +68,7 @@ local DEFAULT_DATA = {
 	schema = SCHEMA_VERSION,
 	coins = 0,
 	inventory = {},
-	purchaseIds = {}, -- developer-product receipts already granted (see roblox-simulator-economy)
+	purchaseIds = {}, -- reçus de produits développeur déjà accordés (voir roblox-simulator-economy)
 }
 
 type Session = { data: { [string]: any }, saving: boolean }
@@ -84,7 +84,7 @@ local function deepCopy(t)
 	return copy
 end
 
--- Add fields that were introduced after this player's data was first saved.
+-- Ajoute les champs apparus après la première sauvegarde de ce joueur.
 local function reconcile(data, defaults)
 	for k, v in defaults do
 		if data[k] == nil then
@@ -95,7 +95,7 @@ local function reconcile(data, defaults)
 end
 
 local function migrate(data)
-	-- Example: if data.schema < 2 then data.gems = data.diamonds; data.diamonds = nil; data.schema = 2 end
+	-- Exemple : if data.schema < 2 then data.gems = data.diamonds; data.diamonds = nil; data.schema = 2 end
 	return data
 end
 
@@ -107,7 +107,7 @@ local function withRetries(fn)
 			return true, result
 		end
 		lastErr = result
-		warn(`DataStore attempt {attempt}/{MAX_ATTEMPTS} failed: {result}`)
+		warn(`Échec DataStore, tentative {attempt}/{MAX_ATTEMPTS} : {result}`)
 		if attempt < MAX_ATTEMPTS then
 			task.wait(math.min(2 ^ attempt, 8))
 		end
@@ -124,11 +124,11 @@ function PlayerData.load(player: Player): boolean
 		return store:GetAsync(keyFor(player))
 	end)
 	if not player.Parent then
-		return false -- left while we were loading
+		return false -- le joueur est parti pendant le chargement
 	end
 	if not ok then
-		-- Do NOT create a session: saving defaults now would overwrite real data.
-		player:Kick("We couldn't load your data. Please rejoin in a minute.")
+		-- Ne PAS créer de session : sauvegarder les valeurs par défaut écraserait les vraies données.
+		player:Kick("Impossible de charger tes données. Reviens dans une minute.")
 		return false
 	end
 	local data = if stored then migrate(reconcile(stored, DEFAULT_DATA)) else deepCopy(DEFAULT_DATA)
@@ -136,7 +136,7 @@ function PlayerData.load(player: Player): boolean
 	return true
 end
 
--- Returns true once the latest data is safely written.
+-- Renvoie true une fois les dernières données écrites en sécurité.
 function PlayerData.save(player: Player, release: boolean?): boolean
 	local session = sessions[player]
 	if not session then
@@ -146,18 +146,18 @@ function PlayerData.save(player: Player, release: boolean?): boolean
 		task.wait()
 	end
 	if sessions[player] ~= session then
-		return true -- another call already saved and released this session
+		return true -- un autre appel a déjà sauvegardé et libéré cette session
 	end
 	session.saving = true
 	local ok, err = withRetries(function()
 		return store:UpdateAsync(keyFor(player), function(_old)
-			-- Must not yield. Returning nil would cancel the write.
-			return session.data, { player.UserId } -- the UserId list supports GDPR erasure requests
+			-- Ne doit pas bloquer. Renvoyer nil annulerait l'écriture.
+			return session.data, { player.UserId } -- la liste d'UserId sert aux demandes d'effacement RGPD
 		end)
 	end)
 	session.saving = false
 	if not ok then
-		warn(`Failed to save {player.UserId}: {err}`)
+		warn(`Échec de la sauvegarde de {player.UserId} : {err}`)
 	end
 	if release then
 		sessions[player] = nil
@@ -167,7 +167,7 @@ end
 
 function PlayerData.get(player: Player)
 	local session = sessions[player]
-	return session and session.data -- nil until loaded: callers must handle that
+	return session and session.data -- nil tant que le chargement n'est pas fini : l'appelant doit le gérer
 end
 
 Players.PlayerAdded:Connect(PlayerData.load)
@@ -188,7 +188,7 @@ task.spawn(function()
 	end
 end)
 
--- The server gets about 30 seconds after shutdown starts. Save everyone in parallel.
+-- Le serveur dispose d'environ 30 secondes après le début de l'arrêt. On sauvegarde tout le monde en parallèle.
 game:BindToClose(function()
 	for player in sessions do
 		task.spawn(PlayerData.save, player, true)
@@ -202,53 +202,53 @@ end)
 return PlayerData
 ```
 
-How to use it:
+Utilisation :
 
-- Require it from one server Script at startup: `require(game.ServerScriptService.PlayerData)`.
-- Gameplay code changes `PlayerData.get(player).coins` and mirrors the value to the client (a leaderstats value or a Player attribute). Clients never send the values to save.
-- Anything that reads data must cope with `get` returning `nil` while the player is still loading.
+- Charge le module depuis un seul Script serveur au démarrage : `require(game.ServerScriptService.PlayerData)`.
+- Le code de jeu modifie `PlayerData.get(player).coins` et recopie la valeur pour le client (une valeur leaderstats ou un attribut du Player). Les clients n'envoient jamais les valeurs à sauvegarder.
+- Tout code qui lit les données doit gérer le cas où `get` renvoie `nil` parce que le joueur charge encore.
 
-## 5. Read and write APIs, and when to use each
+## 5. API de lecture et d'écriture : laquelle utiliser
 
-- **`UpdateAsync(key, transform)`**: use it for every write. It reads the latest value, runs your transform, and writes atomically. The transform can run more than once, must not yield, and can return `nil` to cancel.
-- **`SetAsync`**: blind overwrite. Acceptable only when you truly don't care about the previous value.
-- **`GetAsync`**: results are cached on that server for a few seconds. Pass a `DataStoreGetOptions` with `UseCache = false` when you need a fresh read.
-- **`IncrementAsync`**: atomic counter for integer values (global stats).
-- **`RemoveAsync`**: deletes the key; versions are kept for recovery.
-- **Versioning**: `ListVersionsAsync` and `GetVersionAsync` let you restore a player's data from before a bad update. Mention this whenever a user reports a wipe: recovery is often possible.
-- **Migrations**: store a `schema` number, and upgrade old data in `migrate` when it loads. Never assume every saved table has your newest fields.
+- **`UpdateAsync(key, transform)`** : à utiliser pour toutes les écritures. Elle lit la dernière valeur, exécute ta transformation et écrit de façon atomique. La transformation peut s'exécuter plusieurs fois, ne doit pas bloquer, et peut renvoyer `nil` pour annuler.
+- **`SetAsync`** : écrase sans lire. Acceptable seulement si la valeur précédente n'a vraiment aucune importance.
+- **`GetAsync`** : le résultat est mis en cache quelques secondes sur ce serveur. Passe des `DataStoreGetOptions` avec `UseCache = false` quand tu as besoin d'une lecture fraîche.
+- **`IncrementAsync`** : compteur atomique pour des valeurs entières (statistiques globales).
+- **`RemoveAsync`** : supprime la clé ; les versions restent disponibles pour une restauration.
+- **Historique des versions** : `ListVersionsAsync` et `GetVersionAsync` permettent de restaurer les données d'un joueur d'avant une mauvaise mise à jour. Mentionne-le chaque fois qu'un utilisateur signale une remise à zéro : la récupération est souvent possible.
+- **Migrations** : stocke un numéro `schema` et mets à niveau les anciennes données au chargement, dans `migrate`. Ne suppose jamais que chaque table sauvegardée contient tes champs les plus récents.
 
-## 6. Session locking (stopping duplication)
+## 6. Verrouillage de session (contre la duplication)
 
-The problem: a player leaves server A and joins server B before A's save finishes. Server B loads stale data. Whichever save lands last wins, so items vanish or get duplicated. Trading makes this exploitable.
+Le problème : un joueur quitte le serveur A et rejoint le serveur B avant la fin de la sauvegarde de A. Le serveur B charge des données périmées. La dernière sauvegarde arrivée l'emporte : des objets disparaissent ou se dupliquent. Avec les échanges entre joueurs, cela devient exploitable.
 
-Fixes, best first:
+Solutions, de la meilleure à la moins bonne :
 
-1. **Use ProfileStore** (by loleris, the successor to ProfileService). It handles session locks, autosave, shutdown and receipt tracking. Check its current documentation for setup.
-2. **Implement a lock yourself.** Inside the `UpdateAsync` transform on load, store `lock = { jobId = game.JobId, time = os.time() }`. If another server's lock is recent (within a few minutes) and isn't yours, wait and retry, then kick with a message after several attempts. Refresh the lock time on every autosave, and clear it in the final save on leave. Every later save must check that the lock is still yours, and cancel (return `nil`) if it isn't.
+1. **Utiliser ProfileStore** (par loleris, le successeur de ProfileService). Elle gère les verrous de session, la sauvegarde automatique, l'arrêt du serveur et le suivi des reçus. Consulte sa documentation actuelle pour l'installation.
+2. **Implémenter un verrou soi-même.** Dans la transformation d'`UpdateAsync` au chargement, stocke `lock = { jobId = game.JobId, time = os.time() }`. Si le verrou d'un autre serveur est récent (quelques minutes) et n'est pas le tien, attends et réessaie, puis expulse le joueur avec un message après plusieurs tentatives. Rafraîchis l'heure du verrou à chaque sauvegarde automatique, et efface-le lors de la sauvegarde finale au départ. Chaque sauvegarde suivante doit vérifier que le verrou t'appartient toujours, et annuler (renvoyer `nil`) sinon.
 
-Without trading, the section 4 baseline plus short autosave intervals is usually enough. With trading or valuable purchases, use a lock.
+Sans échanges, la base de la section 4 avec des sauvegardes automatiques fréquentes suffit en général. Avec des échanges ou des achats de valeur, utilise un verrou.
 
-## 7. Request budgets and throttling
+## 7. Budgets de requêtes et bridage
 
-- Every request type has a per-server budget that grows with the player count, roughly "60 + 10 × players" requests per minute for each type. Writes to the same key need a few seconds between them. Check the current limits in the Creator Docs.
-- Check the budget before optional writes: `DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)`.
-- "DataStore request was added to queue" means you're over budget. Usual causes: saving on every coin change, or one key per item instead of one table per player. Batch changes in memory, then save on autosave, on leave and on shutdown.
-- Don't write ordered (leaderboard) stores on every change. Update them every few minutes and on leave.
+- Chaque type de requête a un budget par serveur qui augmente avec le nombre de joueurs, à peu près « 60 + 10 × joueurs » requêtes par minute et par type. Les écritures sur une même clé doivent être espacées de quelques secondes. Vérifie les limites actuelles dans la Creator Documentation.
+- Vérifie le budget avant les écritures facultatives : `DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)`.
+- « DataStore request was added to queue » signifie que tu dépasses le budget. Causes habituelles : sauvegarder à chaque pièce gagnée, ou une clé par objet au lieu d'une table par joueur. Regroupe les changements en mémoire, puis sauvegarde automatiquement, au départ et à l'arrêt.
+- N'écris pas dans les stockages ordonnés (classements) à chaque changement. Mets-les à jour toutes les quelques minutes et au départ du joueur.
 
-## 8. Global leaderboard with OrderedDataStore
+## 8. Classement global avec OrderedDataStore
 
 ```lua
 local leaderboard = DataStoreService:GetOrderedDataStore("Coins_v1")
 
--- Write occasionally (on leave or every few minutes), with an integer value only.
+-- Écrire de temps en temps (au départ ou toutes les quelques minutes), avec une valeur entière uniquement.
 pcall(function()
 	leaderboard:SetAsync(`player_{player.UserId}`, math.floor(coins))
 end)
 
--- Read the top 50, cache the result, and refresh every minute or two.
+-- Lire le top 50, garder le résultat en cache et le rafraîchir toutes les une ou deux minutes.
 local ok, pages = pcall(function()
-	return leaderboard:GetSortedAsync(false, 50) -- false = descending
+	return leaderboard:GetSortedAsync(false, 50) -- false = ordre décroissant
 end)
 if ok then
 	for rank, entry in pages:GetCurrentPage() do
@@ -258,27 +258,27 @@ if ok then
 end
 ```
 
-Values must be integers. For simulator-sized numbers (above about 1e15), store an encoded log value instead (see `roblox-simulator-economy`). Resolve names with `Players:GetNameFromUserIdAsync` inside a `pcall`, and cache them.
+Les valeurs doivent être des entiers. Pour des nombres de simulateur (au-delà d'environ 1e15), stocke plutôt un logarithme encodé (voir `roblox-simulator-economy`). Récupère les pseudos avec `Players:GetNameFromUserIdAsync` dans un `pcall`, et garde-les en cache.
 
-## 9. MemoryStoreService in brief
+## 9. MemoryStoreService en bref
 
-- Data expires: set an expiration on every write (the maximum is measured in days). It's for state that can be lost, not for progress.
-- `SortedMap` suits live cross-server leaderboards and lock tables. `Queue` suits matchmaking. `HashMap` suits shared key-value state.
-- It has its own quota, which scales with concurrent users. Use `UpdateAsync` for atomic changes here too.
+- Les données expirent : indique une expiration à chaque écriture (le maximum se compte en jours). C'est pour un état qu'on peut perdre, pas pour la progression.
+- `SortedMap` convient aux classements en direct entre serveurs et aux tables de verrous. `Queue` convient au matchmaking. `HashMap` convient à un état clé-valeur partagé.
+- Il a son propre quota, qui dépend du nombre de joueurs connectés. Utilise aussi `UpdateAsync` pour les changements atomiques.
 
-## 10. Diagnosing data problems
+## 10. Diagnostiquer les problèmes de données
 
-| Symptom | Likely cause |
+| Symptôme | Cause probable |
 |---|---|
-| Everyone's data reset | Store name changed, or Studio wrote to the live store |
-| One player's data reset | A failed load followed by a save of the defaults (missing the section 4 guard) |
-| Data saves in the live game but not in Studio | API access not enabled, or the Studio session closed before `BindToClose` finished |
-| Items duplicated after trading | No session lock (section 6) |
-| Random "attempt to index nil" errors | Code reads data before `load` finished |
-| "Cannot store ... in data store" errors, or saved fields missing | Mixed table, number keys, or an Instance or Vector3 saved directly |
+| Les données de tout le monde sont remises à zéro | Nom du stockage modifié, ou Studio a écrit dans le stockage de production |
+| Les données d'un seul joueur sont remises à zéro | Un chargement raté suivi d'une sauvegarde des valeurs par défaut (il manque la protection de la section 4) |
+| Les données se sauvegardent en ligne mais pas dans Studio | Accès aux API non activé, ou la session Studio s'est fermée avant la fin de `BindToClose` |
+| Objets dupliqués après des échanges | Pas de verrou de session (section 6) |
+| Erreurs « attempt to index nil » aléatoires | Du code lit les données avant la fin de `load` |
+| Erreurs « Cannot store ... in data store », ou champs sauvegardés manquants | Table mixte, clés numériques, ou Instance ou Vector3 sauvegardé directement |
 
-## 11. How to answer
+## 11. Comment répondre
 
-- Default to the section 4 pattern (or ProfileStore for trading games). Explain the "don't save what didn't load" guard in one sentence, because it's the part users most often remove.
-- State the script type and location for each script, and mention the API Services setting.
-- Keep all reads and writes on the server. If the user's design has the client sending values to save, redesign it so the client sends intents and the server decides (see `roblox-networking`).
+- Pars par défaut du pattern de la section 4 (ou de ProfileStore pour les jeux avec échanges). Explique en une phrase la protection « ne pas sauvegarder ce qui n'a pas été chargé », car c'est la partie que les utilisateurs suppriment le plus souvent.
+- Indique le type et l'emplacement de chaque script, et mentionne le réglage API Services.
+- Garde toutes les lectures et écritures côté serveur. Si le design de l'utilisateur fait envoyer par le client les valeurs à sauvegarder, refais-le pour que le client envoie des intentions et que le serveur décide (voir `roblox-networking`).

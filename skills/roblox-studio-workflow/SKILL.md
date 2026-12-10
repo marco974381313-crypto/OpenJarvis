@@ -1,105 +1,105 @@
 ---
 name: roblox-studio-workflow
-description: "Organize, test, debug and ship Roblox projects. Covers Explorer structure and where each kind of script and asset belongs, playtest modes (Play, Run, multi-client Local Server, Device Emulator), the Output, Script Analysis, debugger, Developer Console, MicroProfiler and Script Profiler, Game Settings for API services and HTTP, publishing, version history, Team Create and drafts, packages, and pro tooling (Rojo, Rokit, Wally, StyLua, Selene, luau-lsp, Git, CI, unit tests) plus AI-assisted workflows such as Roblox's Studio MCP server. Use this skill whenever the user asks how to set up or structure a Roblox project, test multiplayer, find the cause of lag or an error in Studio, publish or update a game, collaborate with others, use VS Code or GitHub with Roblox, or connect an AI agent to Studio."
+description: "Organiser, tester, déboguer et publier des projets Roblox. Couvre la structure de l'Explorer et l'emplacement de chaque type de script et d'asset, les modes de test (Play, Run, Local Server multi-clients, Device Emulator), Output, Script Analysis, le débogueur, la Developer Console, le MicroProfiler et le Script Profiler, les Game Settings pour les API et HTTP, la publication, l'historique des versions, Team Create et les brouillons, les packages, l'outillage pro (Rojo, Rokit, Wally, StyLua, Selene, luau-lsp, Git, CI, tests unitaires) et les workflows assistés par IA comme le serveur MCP de Roblox Studio. Utilise cette skill dès que l'utilisateur demande comment organiser un projet Roblox, tester le multijoueur, trouver la cause d'un lag ou d'une erreur dans Studio, publier ou mettre à jour un jeu, collaborer, utiliser VS Code ou GitHub avec Roblox, ou connecter un agent IA à Studio."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, studio, rojo, tooling, debugging, gamedev]
 ---
 
-# Roblox Studio Workflow
+# Workflow Roblox Studio
 
-Goal: a project that's easy to navigate, tested the way real players will hit it, and shipped without breaking live data.
+Objectif : un projet facile à parcourir, testé comme les vrais joueurs l'utiliseront, et publié sans casser les données en ligne.
 
-Studio's interface is redesigned from time to time, so menu and tab names below can differ in the user's version. Describe what to look for, and say so if a path might have moved.
+L'interface de Studio est remaniée de temps en temps, et les noms de menus sont donnés ici tels qu'ils apparaissent dans l'interface en anglais. Décris ce qu'il faut chercher, et préviens quand un chemin a pu changer.
 
-## 1. Explorer layout
+## 1. Organisation de l'Explorer
 
-| Service | Put here |
+| Service | Contenu |
 |---|---|
-| `Workspace` | The 3D world: maps, spawn locations, tagged interactables. Keep scripts out of it where possible |
-| `ServerScriptService` | Server `Script`s and server-only ModuleScripts |
-| `ServerStorage` | Server-only assets: maps to load, NPC templates, tools to hand out. Never replicated |
-| `ReplicatedStorage` | `Remotes` folder, shared ModuleScripts (config, types, utilities), assets clients clone |
-| `ReplicatedFirst` | Loading-screen LocalScript and its UI |
-| `StarterPlayer > StarterPlayerScripts` | Client LocalScripts that run once per session (input, camera, UI controllers) |
-| `StarterPlayer > StarterCharacterScripts` | Client scripts re-created on every spawn |
-| `StarterGui` | ScreenGuis (copied to PlayerGui) |
-| `StarterPack` | Tools every player gets |
-| `Lighting`, `SoundService`, `Teams`, `TextChatService` | Their respective settings |
+| `Workspace` | Le monde 3D : cartes, points d'apparition, objets interactifs tagués. Évite d'y mettre des scripts quand c'est possible |
+| `ServerScriptService` | `Script`s serveur et ModuleScripts réservés au serveur |
+| `ServerStorage` | Assets réservés au serveur : cartes à charger, modèles de PNJ, outils à distribuer. Jamais répliqué |
+| `ReplicatedStorage` | Dossier `Remotes`, ModuleScripts partagés (config, types, utilitaires), assets que les clients clonent |
+| `ReplicatedFirst` | LocalScript de l'écran de chargement et son interface |
+| `StarterPlayer > StarterPlayerScripts` | LocalScripts client exécutés une fois par session (saisie, caméra, contrôleurs d'interface) |
+| `StarterPlayer > StarterCharacterScripts` | Scripts client recréés à chaque apparition |
+| `StarterGui` | ScreenGuis (copiés dans PlayerGui) |
+| `StarterPack` | Outils donnés à chaque joueur |
+| `Lighting`, `SoundService`, `Teams`, `TextChatService` | Leurs réglages respectifs |
 
-Suggested code layout once a game grows past a handful of scripts:
+Organisation du code conseillée dès que le jeu dépasse quelques scripts :
 
 ```
 ReplicatedStorage/
-  Remotes/            RemoteEvents and RemoteFunctions
-  Shared/             Config, Types, Util modules used by both sides
+  Remotes/            RemoteEvents et RemoteFunctions
+  Shared/             Modules Config, Types, Util utilisés des deux côtés
 ServerScriptService/
-  Main (Script)       requires and starts every service
+  Main (Script)       charge et démarre chaque service
   Services/           PlayerData, Economy, Combat... (ModuleScripts)
 StarterPlayer/StarterPlayerScripts/
-  Main (LocalScript)  requires and starts every controller
+  Main (LocalScript)  charge et démarre chaque contrôleur
   Controllers/        Hud, Shop, Input... (ModuleScripts)
 ```
 
-Use CollectionService **tags** (Studio's Tag Editor, in the Properties panel) for repeated world objects (coins, doors, kill bricks), with one script handling all tagged instances, instead of copying a script into each object.
+Utilise des **tags** CollectionService (le Tag Editor de Studio, dans le panneau Properties) pour les objets répétés du monde (pièces à ramasser, portes, blocs mortels), avec un seul script qui gère toutes les instances taguées, au lieu de copier un script dans chaque objet.
 
-## 2. Testing
+## 2. Tester
 
-- **Play (F5)**: server and one client in one session. Use the Client/Server toggle to inspect each side's view of the game.
-- **Play Here**: spawns at the camera position.
-- **Run (F8)**: server only, with no player. Good for physics and NPC tests.
-- **Local Server with N players** (in the Test tab's Clients and Servers area): separate windows for the server and each client. Required for testing remotes, trading, leaderboards and anything multiplayer. Play Solo hides many replication bugs.
-- **Device Emulator**: phone, tablet and console screen sizes and touch input. Check every UI here.
-- **Team Test**: multiplayer testing with collaborators in Team Create.
-- DataStores in Studio hit the live store unless you separate them (see `roblox-datastores`).
+- **Play (F5)** : serveur et un client dans une même session. Utilise la bascule Client/Server pour inspecter la vue de chaque côté.
+- **Play Here** : apparition à la position de la caméra.
+- **Run (F8)** : serveur seul, sans joueur. Utile pour tester la physique et les PNJ.
+- **Local Server avec N joueurs** (dans la zone Clients and Servers de l'onglet Test) : une fenêtre pour le serveur et une par client. Indispensable pour tester les remotes, les échanges, les classements et tout ce qui est multijoueur. Le mode Play solo cache de nombreux bugs de réplication.
+- **Device Emulator** : tailles d'écran de téléphone, tablette et console, et saisie tactile. Vérifie chaque interface ici.
+- **Team Test** : test multijoueur avec les collaborateurs en Team Create.
+- Dans Studio, les DataStores touchent le stockage de production si tu ne les sépares pas (voir `roblox-datastores`).
 
-## 3. Debugging tools
+## 3. Outils de débogage
 
-| Tool | Use it for |
+| Outil | À utiliser pour |
 |---|---|
-| **Output** | Errors with clickable stack traces. Errors show whether they came from the server or the client; read the first error, not the last |
-| **Script Analysis** | Type errors, unknown globals and deprecated APIs before running. Add `--!strict` to get more out of it |
-| **Breakpoints, Watch, Call Stack** | Click in the gutter of the Script Editor, then step through code while playtesting |
-| **Command Bar** | Run one-off Luau in edit mode or during play. Changes it makes may not be undoable, so save first |
-| **Developer Console (F9)** | In live servers too: server and client logs, memory, network and script stats. Use it to debug the published game |
-| **MicroProfiler** (Ctrl+F6, or Ctrl+Alt+F6 on some setups) | Frame-time spikes, labelled by engine task; your code appears under script labels. Pause it to inspect a bad frame |
-| **Script Profiler** | Which functions use the most CPU over time |
-| **Luau Heap / Memory** (Developer Console) | Memory leaks: take snapshots before and after, then compare |
-| **Physics settings** (Are Owners Shown, Show Decomposition Geometry, contact points) | Physics ownership and collision problems (see `roblox-physics`) |
+| **Output** | Erreurs avec piles d'appels cliquables. Les erreurs indiquent si elles viennent du serveur ou du client ; lis la première erreur, pas la dernière |
+| **Script Analysis** | Erreurs de type, globales inconnues et API dépréciées avant l'exécution. Ajoute `--!strict` pour en tirer davantage |
+| **Points d'arrêt, Watch, Call Stack** | Clique dans la marge de l'éditeur de scripts, puis avance pas à pas pendant le test |
+| **Command Bar** | Exécuter du Luau ponctuel en mode édition ou pendant le jeu. Ses modifications ne sont pas forcément annulables : sauvegarde d'abord |
+| **Developer Console (F9)** | Aussi sur les serveurs en ligne : journaux serveur et client, mémoire, réseau et statistiques des scripts. Pour déboguer le jeu publié |
+| **MicroProfiler** (Ctrl+F6, ou Ctrl+Alt+F6 selon la configuration) | Pics de temps par image, classés par tâche du moteur ; ton code apparaît sous des étiquettes de script. Mets en pause pour examiner une image lente |
+| **Script Profiler** | Quelles fonctions consomment le plus de CPU dans la durée |
+| **Luau Heap / Memory** (Developer Console) | Fuites de mémoire : prends un instantané avant et après, puis compare |
+| **Réglages physiques** (Are Owners Shown, Show Decomposition Geometry, points de contact) | Problèmes de propriété physique et de collision (voir `roblox-physics`) |
 
-Debugging routine: reproduce in Studio, find out which side failed (server or client), read the first error and its stack, add `print` or `warn` calls with context (values and types), and use a breakpoint if it's still unclear. For "works in Studio, not live": check the Developer Console on the live server, Game Settings (API access, HTTP), and asset ownership (animations, sounds, meshes owned by another account).
+Démarche de débogage : reproduis dans Studio, trouve quel côté a échoué (serveur ou client), lis la première erreur et sa pile, ajoute des `print` ou `warn` avec du contexte (valeurs et types), et utilise un point d'arrêt si ce n'est toujours pas clair. Pour « ça marche dans Studio mais pas en ligne » : vérifie la Developer Console du serveur en ligne, les Game Settings (accès aux API, HTTP) et la propriété des assets (animations, sons, meshes appartenant à un autre compte).
 
-## 4. Settings that block features
+## 4. Les réglages qui bloquent des fonctionnalités
 
-In Game Settings, usually under Security (publish the place first):
+Dans Game Settings, généralement sous Security (publie le place d'abord) :
 
-- **Enable Studio Access to API Services**: DataStores, MemoryStores and MessagingService in Studio.
-- **Allow HTTP Requests**: `HttpService` calls to external URLs.
-- **Allow Third Party Sales and Teleports**: selling or teleporting to assets and places you don't own.
+- **Enable Studio Access to API Services** : DataStores, MemoryStores et MessagingService dans Studio.
+- **Allow HTTP Requests** : appels `HttpService` vers des URL externes.
+- **Allow Third Party Sales and Teleports** : vendre des assets ou téléporter vers des places qui ne t'appartiennent pas.
 
-In Creator Hub, per experience: the maturity and compliance questionnaire (needed before the game can be public), monetization products (passes and developer products), Secrets, Analytics, and the Data Stores Manager.
+Dans le Creator Hub, pour chaque expérience : le questionnaire de maturité et de conformité (obligatoire avant que le jeu puisse être public), les produits de monétisation (passes et produits développeur), les Secrets, les Analytics et le Data Stores Manager.
 
-## 5. Saving, publishing and collaboration
+## 5. Sauvegarde, publication et collaboration
 
-- **Publish to Roblox** updates the live place. Running servers keep the old version until they restart. Use Creator Hub's "Restart servers for updates" after important releases (it triggers `BindToClose`, so saves must be reliable).
-- **Save to File** (`.rbxl` binary or `.rbxlx` XML) gives local backups. Version history for published places is in Creator Hub and Studio.
-- **Team Create**: real-time collaborative editing. Scripts may use **Drafts** (local edits committed separately) or collaborative script editing, depending on settings. Commit drafts or your changes won't be published.
-- **Packages**: reusable models or scripts shared across places, with auto-update. Good for shared UI kits, NPC rigs and libraries across a multi-place experience.
-- **Multiple places in one experience** (lobby plus game places) share DataStores. Players move between them with `TeleportService`.
+- **Publish to Roblox** met à jour le place en ligne. Les serveurs en cours gardent l'ancienne version jusqu'à leur redémarrage. Utilise « Restart servers for updates » du Creator Hub après les mises à jour importantes (cela déclenche `BindToClose`, donc les sauvegardes doivent être fiables).
+- **Save to File** (`.rbxl` binaire ou `.rbxlx` XML) pour des copies locales. L'historique des versions des places publiés est accessible dans le Creator Hub et dans Studio.
+- **Team Create** : édition collaborative en temps réel. Selon les réglages, les scripts utilisent des **Drafts** (brouillons locaux validés séparément) ou l'édition collaborative de scripts. Valide tes brouillons, sinon tes changements ne sont pas publiés.
+- **Packages** : modèles ou scripts réutilisables partagés entre places, avec mise à jour automatique. Pratique pour les kits d'interface, rigs de PNJ et bibliothèques communs à une expérience multi-places.
+- **Plusieurs places dans une expérience** (lobby et places de jeu) partagent les DataStores. Les joueurs passent de l'une à l'autre avec `TeleportService`.
 
-## 6. Professional tooling (code in files, Git, CI)
+## 6. Outillage professionnel (code en fichiers, Git, CI)
 
-For larger projects or teams, keep code on disk and sync it into Studio:
+Pour les projets plus gros ou les équipes, garde le code sur disque et synchronise-le dans Studio :
 
-- **Rojo**: syncs a folder tree into Studio through its plugin (`rojo serve`), or builds place files (`rojo build -o game.rbxl`). File naming: `*.server.luau` becomes a Script, `*.client.luau` a LocalScript, `*.luau` a ModuleScript, and a folder with `init.luau` a ModuleScript with children.
-- **Rokit** (the successor to Aftman and Foreman): pins tool versions per project (`rokit add rojo-rbx/rojo`).
-- **Wally**: package manager (`wally.toml`, `wally install` into `Packages/`).
-- **StyLua** (formatting), **Selene** (linting, with `std = "roblox"`), and **luau-lsp** (VS Code type checking with Roblox definitions; generate `sourcemap.json` with `rojo sourcemap`).
-- **Tests**: Jest-Lua or TestEZ, run in Studio or headless through community runners and Open Cloud.
+- **Rojo** : synchronise une arborescence de dossiers dans Studio via son plugin (`rojo serve`), ou construit des fichiers de place (`rojo build -o game.rbxl`). Nommage des fichiers : `*.server.luau` devient un Script, `*.client.luau` un LocalScript, `*.luau` un ModuleScript, et un dossier contenant `init.luau` un ModuleScript avec des enfants.
+- **Rokit** (successeur d'Aftman et Foreman) : fixe les versions des outils par projet (`rokit add rojo-rbx/rojo`).
+- **Wally** : gestionnaire de paquets (`wally.toml`, `wally install` dans `Packages/`).
+- **StyLua** (formatage), **Selene** (lint, avec `std = "roblox"`) et **luau-lsp** (vérification de types dans VS Code avec les définitions Roblox ; génère `sourcemap.json` avec `rojo sourcemap`).
+- **Tests** : Jest-Lua ou TestEZ, exécutés dans Studio ou en mode headless via des outils de la communauté et Open Cloud.
 
-Minimal `default.project.json`:
+`default.project.json` minimal :
 
 ```json
 {
@@ -122,28 +122,28 @@ Minimal `default.project.json`:
 }
 ```
 
-- `.gitignore`: `*.rbxl`, `*.rbxlx`, `*.rbxl.lock`, `*.rbxlx.lock`, `Packages/`, `sourcemap.json`. Commit `wally.lock` and `rokit.toml`. Keep maps and models in the place file (Studio) and code in Git. Rojo can also own models as `.rbxm` files if the team wants everything in Git.
-- CI (for example GitHub Actions): `stylua --check src`, `selene src`, and luau-lsp analysis on pull requests.
-- Tool versions and commands change, so point users to each tool's README for install steps rather than pinning versions from memory.
+- `.gitignore` : `*.rbxl`, `*.rbxlx`, `*.rbxl.lock`, `*.rbxlx.lock`, `Packages/`, `sourcemap.json`. Commite `wally.lock` et `rokit.toml`. Garde les cartes et modèles dans le fichier de place (Studio) et le code dans Git. Rojo peut aussi gérer les modèles en fichiers `.rbxm` si l'équipe veut tout dans Git.
+- CI (par exemple GitHub Actions) : `stylua --check src`, `selene src` et l'analyse luau-lsp sur les pull requests.
+- Les versions et commandes des outils évoluent : renvoie l'utilisateur au README de chaque outil pour l'installation, plutôt que de fixer des versions de mémoire.
 
-## 7. AI-assisted workflows
+## 7. Workflows assistés par IA
 
-- Roblox Studio has a built-in AI Assistant for scripting and building help.
-- Roblox has published an open-source **Studio MCP server** (on GitHub under the Roblox organization) that lets external MCP-capable agents (Claude, Cursor, and others) inspect and edit an open Studio place through a companion plugin. Check its README for current setup and capabilities before giving steps.
-- With Rojo, any coding agent can work on the `src/` files directly while Studio live-syncs the changes. This is often the simplest route for code-heavy work.
-- Whatever route the user takes, have them playtest in a Local Server after AI-made changes. Generated code that compiles can still break replication or saving.
+- Roblox Studio intègre un assistant IA pour l'aide au script et à la construction.
+- Roblox a publié un **serveur MCP pour Studio** en open source (sur GitHub, dans l'organisation Roblox). Il permet à des agents compatibles MCP (Claude, Cursor, etc.) d'inspecter et de modifier un place ouvert dans Studio via un plugin compagnon. Consulte son README pour l'installation et les capacités actuelles avant de donner des étapes.
+- Avec Rojo, n'importe quel agent de code peut travailler directement sur les fichiers de `src/` pendant que Studio synchronise les changements en direct. C'est souvent la voie la plus simple pour un travail centré sur le code.
+- Quelle que soit la voie choisie, fais tester l'utilisateur en Local Server après des modifications faites par une IA. Du code généré qui compile peut quand même casser la réplication ou la sauvegarde.
 
-## 8. Release checklist
+## 8. Liste de contrôle avant publication
 
-1. No errors or warnings in Output during a multi-client Local Server playtest.
-2. Data saves and loads across rejoin, and survives "Restart servers" (`BindToClose`).
-3. UI checked in the Device Emulator for phone and console.
-4. Remotes validated on the server (`roblox-networking`). Nothing secret in ReplicatedStorage.
-5. Products and passes created in Creator Hub, with the IDs in config, and `ProcessReceipt` tested with a test purchase (`roblox-simulator-economy`).
-6. Questionnaire done, thumbnails and icon uploaded, and the place published. Watch the Developer Console and Analytics after launch.
+1. Aucune erreur ni avertissement dans l'Output pendant un test en Local Server multi-clients.
+2. Les données se sauvegardent et se rechargent après une reconnexion, et survivent à « Restart servers » (`BindToClose`).
+3. Interface vérifiée dans le Device Emulator, sur téléphone et console.
+4. Remotes validés côté serveur (`roblox-networking`). Rien de secret dans ReplicatedStorage.
+5. Produits et passes créés dans le Creator Hub, avec leurs ID dans la config, et `ProcessReceipt` testé avec un achat de test (`roblox-simulator-economy`).
+6. Questionnaire rempli, miniatures et icône importées, et place publié. Surveille la Developer Console et les Analytics après le lancement.
 
-## 9. How to answer
+## 9. Comment répondre
 
-- Give exact Explorer locations and, where useful, a tree diagram like the one in section 1.
-- For "how do I find this bug or lag spike", name the specific tool from section 3 and what to look for in it.
-- Recommend Rojo and Git when the user mentions VS Code, GitHub, teams or AI coding agents. Otherwise, plain Studio is fine.
+- Donne les emplacements exacts dans l'Explorer et, si c'est utile, un schéma d'arborescence comme celui de la section 1.
+- Pour « comment trouver ce bug ou ce pic de lag », nomme l'outil précis de la section 3 et ce qu'il faut y chercher.
+- Recommande Rojo et Git quand l'utilisateur parle de VS Code, GitHub, d'équipe ou d'agents de code IA. Sinon, Studio seul suffit.

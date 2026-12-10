@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Pacing simulator for Roblox simulator-style economies.
+"""Simulateur de rythme pour les économies de jeux Roblox de type simulateur.
 
-Simulates one greedy player second by second: they earn currency, buy the
-upgrade with the best income gain per coin whenever they can afford it, and
-rebirth as soon as they reach the rebirth requirement. Prints when each
-milestone happens and how long the player waits between purchases, which is
-the number that decides whether a simulator feels rewarding or grindy.
+Simule un joueur « glouton », seconde par seconde : il gagne de la monnaie,
+achète dès qu'il le peut l'amélioration qui rapporte le plus de revenu par
+pièce dépensée, et fait un rebirth dès qu'il atteint le seuil requis. Affiche
+le moment où chaque jalon est atteint et combien de temps le joueur attend
+entre deux achats : c'est ce chiffre qui décide si un simulateur paraît
+gratifiant ou interminable.
 
-Usage:
+Utilisation :
     python simulate_pacing.py config.json
-    python simulate_pacing.py --example > config.json   # starter config
+    python simulate_pacing.py --example > config.json   # config de départ
 
-Standard library only. All numbers are floats, like Luau numbers.
+Bibliothèque standard uniquement. Tous les nombres sont des flottants, comme
+en Luau. Les clés du fichier JSON restent en anglais.
 """
 
 from __future__ import annotations
@@ -32,21 +34,21 @@ EXAMPLE_CONFIG = {
     },
     "upgrades": [
         {
-            "name": "Tool",
+            "name": "Outil",
             "category": "tool",
             "base_cost": 15,
             "growth": 1.18,
             "bonus_per_level": 0.5,
         },
         {
-            "name": "Backpack",
+            "name": "Sac à dos",
             "category": "capacity",
             "base_cost": 50,
             "growth": 1.22,
             "bonus_per_level": 0.35,
         },
         {
-            "name": "Pet slot",
+            "name": "Emplacement de pet",
             "category": "pets",
             "base_cost": 500,
             "growth": 1.6,
@@ -94,7 +96,8 @@ class Sim:
 
     def multiplier(self, levels: list[int] | None = None) -> float:
         levels = self.levels if levels is None else levels
-        # Bonuses add within a category and multiply across categories.
+        # Les bonus s'additionnent dans une catégorie et se multiplient entre
+        # catégories.
         by_category: dict[str, float] = {}
         for u, lvl in zip(self.upgrades, levels):
             cat = u.get("category", u["name"])
@@ -143,7 +146,6 @@ def run(cfg: dict) -> None:
     next_milestone = 0
 
     events: list[str] = []
-    purchase_times: list[int] = []
     first_buy: dict[str, int] = {}
     rows = []
     window_purchases: list[int] = []
@@ -158,7 +160,7 @@ def run(cfg: dict) -> None:
             and sim.lifetime >= milestones[next_milestone]
         ):
             reached = abbreviate(milestones[next_milestone])
-            events.append(f"{fmt_time(t):>10}  lifetime earnings reached {reached}")
+            events.append(f"{fmt_time(t):>10}  gains cumulés : {reached} atteints")
             next_milestone += 1
 
         req = sim.rebirth_requirement()
@@ -168,20 +170,19 @@ def run(cfg: dict) -> None:
             if cfg["rebirth"].get("resets_upgrades", True):
                 sim.levels = [0] * len(sim.upgrades)
             events.append(
-                f"{fmt_time(t):>10}  REBIRTH #{sim.rebirths}"
-                f" (needed {abbreviate(req)}), multiplier now x{sim.multiplier():.2f}"
+                f"{fmt_time(t):>10}  REBIRTH n°{sim.rebirths}"
+                f" (requis : {abbreviate(req)}), multiplicateur x{sim.multiplier():.2f}"
             )
             continue
 
         while (i := sim.best_affordable()) is not None:
             sim.coins -= sim.cost(i)
             sim.levels[i] += 1
-            purchase_times.append(t)
             window_purchases.append(t)
             name = sim.upgrades[i]["name"]
             if name not in first_buy:
                 first_buy[name] = t
-                events.append(f"{fmt_time(t):>10}  first {name} purchase")
+                events.append(f"{fmt_time(t):>10}  premier achat : {name}")
 
         if t % window == 0:
             gaps = [b - a for a, b in zip(window_purchases, window_purchases[1:])]
@@ -197,28 +198,28 @@ def run(cfg: dict) -> None:
             )
             window_purchases = []
 
-    print("Milestones")
-    print("----------")
-    print("\n".join(events) if events else "(none reached)")
+    print("Jalons")
+    print("------")
+    print("\n".join(events) if events else "(aucun atteint)")
     print()
-    print("Pacing by window")
-    print("----------------")
-    header = ("time", "purchases", "median gap", "income", "rebirths", "coins")
+    print("Rythme par période")
+    print("------------------")
+    header = ("temps", "achats", "écart méd.", "revenu", "rebirths", "pièces")
     print("{:>10} {:>10} {:>11} {:>12} {:>9} {:>10}".format(*header))
     for row in rows:
         print("{:>10} {:>10} {:>11} {:>12} {:>9} {:>10}".format(*row))
     print()
     never = [u["name"] for u in sim.upgrades if u["name"] not in first_buy]
     if never:
-        print("Never purchased:", ", ".join(never))
+        print("Jamais acheté :", ", ".join(never))
     req = sim.rebirth_requirement()
     if req is not None and sim.rebirths == 0:
         print(
-            f"No rebirth reached in {fmt_time(duration)}"
-            f" (requirement {abbreviate(req)})."
+            f"Aucun rebirth atteint en {fmt_time(duration)}"
+            f" (requis : {abbreviate(req)})."
         )
     print(
-        "Final upgrade levels:",
+        "Niveaux finaux :",
         {u["name"]: lvl for u, lvl in zip(sim.upgrades, sim.levels)},
     )
 
@@ -227,17 +228,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("config", nargs="?", help="JSON config file")
+    parser.add_argument("config", nargs="?", help="fichier de config JSON")
     parser.add_argument(
-        "--example", action="store_true", help="print a starter config and exit"
+        "--example",
+        action="store_true",
+        help="affiche une config de départ et quitte",
     )
     args = parser.parse_args()
     if args.example:
-        json.dump(EXAMPLE_CONFIG, sys.stdout, indent=2)
+        json.dump(EXAMPLE_CONFIG, sys.stdout, indent=2, ensure_ascii=False)
         print()
         return 0
     if not args.config:
-        parser.error("pass a config file, or --example to get one")
+        parser.error("indique un fichier de config, ou --example pour en obtenir un")
     with open(args.config, encoding="utf-8") as fh:
         run(json.load(fh))
     return 0

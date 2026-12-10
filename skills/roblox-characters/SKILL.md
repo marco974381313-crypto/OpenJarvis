@@ -1,20 +1,22 @@
 ---
 name: roblox-characters
-description: "Script Roblox player characters and NPCs. Covers the character lifecycle (CharacterAdded, CharacterAppearanceLoaded, Died, respawn and LoadCharacter), Humanoid properties and states, health and damage, R6 vs R15, animations with Animator (priorities, ownership, replacing default animations), HumanoidDescription and morphs, StarterCharacter, custom movement and ControllerManager, NPC pathfinding with PathfindingService, cameras, and server-side movement sanity checks. Use this skill whenever the user changes walk speed or jump power, makes sprinting, double jump, dashes, stun or ragdoll, plays or replaces animations, builds NPCs, enemies, pets that follow, or shopkeepers, morphs players or changes avatars, handles death and respawn, or reports \"Failed to load animation\", NPCs stuttering, or scripts breaking after the player dies."
+description: "Programmer les personnages des joueurs et les PNJ dans Roblox. Couvre le cycle de vie du personnage (CharacterAdded, CharacterAppearanceLoaded, Died, réapparition et LoadCharacter), les propriétés et états du Humanoid, la vie et les dégâts, R6 ou R15, les animations avec Animator (priorités, propriété des assets, remplacement des animations par défaut), HumanoidDescription et les transformations, StarterCharacter, les déplacements personnalisés et ControllerManager, le pathfinding des PNJ avec PathfindingService, la caméra, et les contrôles de déplacement côté serveur. Utilise cette skill dès que l'utilisateur change la vitesse de marche ou la puissance de saut, crée un sprint, un double saut, une ruée, un étourdissement ou un ragdoll, joue ou remplace des animations, crée des PNJ, ennemis, pets qui suivent ou marchands, change l'avatar des joueurs, gère la mort et la réapparition, ou signale « Failed to load animation », des PNJ saccadés ou des scripts qui cassent après la mort du joueur."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, characters, humanoid, animation, npc, pathfinding, gamedev]
 ---
 
-# Roblox Characters and NPCs
+# Personnages et PNJ Roblox
 
-Goal: character code that survives death and respawn, plays animations that actually load, and keeps movement authority straight between client and server.
+Objectif : du code de personnage qui survit à la mort et à la réapparition, des animations qui se chargent vraiment, et une autorité claire sur les déplacements entre client et serveur.
 
-## 1. The lifecycle
+Les noms de menus de Studio sont donnés tels qu'ils apparaissent dans l'interface en anglais.
 
-A player's `Character` is a Model rebuilt on every spawn. Code that grabs `player.Character` once at startup breaks after the first death.
+## 1. Le cycle de vie
+
+Le `Character` d'un joueur est un Model reconstruit à chaque apparition. Du code qui récupère `player.Character` une seule fois au démarrage casse après la première mort.
 
 ```lua
 -- ServerScriptService/CharacterSetup (Script)
@@ -24,13 +26,13 @@ local function onCharacterAdded(character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	humanoid.WalkSpeed = 20
 	humanoid.Died:Connect(function()
-		-- reward the killer, drop loot, etc.
+		-- récompenser le tueur, faire tomber du butin, etc.
 	end)
 end
 
 local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(onCharacterAdded)
-	if player.Character then -- spawned before this connection existed
+	if player.Character then -- apparu avant que cette connexion existe
 		task.spawn(onCharacterAdded, player.Character)
 	end
 end
@@ -41,39 +43,39 @@ for _, player in Players:GetPlayers() do
 end
 ```
 
-- `CharacterAdded` fires before accessories and clothing finish loading. Use `CharacterAppearanceLoaded` when you need them, and `WaitForChild` for any child part.
-- On the client: `local character = player.Character or player.CharacterAdded:Wait()`, re-fetched on every `CharacterAdded`. LocalScripts in `StarterCharacterScripts` are re-created on each spawn, so they can just use `script.Parent`.
-- Respawning: `Players.RespawnTime` (default 5 s). To control spawning yourself, set `Players.CharacterAutoLoads = false` and call `player:LoadCharacter()` on the server (it yields).
-- Characters aren't always destroyed when the player leaves, which can leak memory. Newer places can enable `Workspace.PlayerCharacterDestroyBehavior`. Otherwise, destroy the character in `PlayerRemoving` if your code holds references to it.
-- `Humanoid.RootPart` (normally `HumanoidRootPart`) is the reference point for position. Teleport with `character:PivotTo(CFrame.new(position))` on the server.
+- `CharacterAdded` se déclenche avant la fin du chargement des accessoires et vêtements. Utilise `CharacterAppearanceLoaded` quand tu en as besoin, et `WaitForChild` pour toute pièce enfant.
+- Côté client : `local character = player.Character or player.CharacterAdded:Wait()`, à récupérer de nouveau à chaque `CharacterAdded`. Les LocalScripts de `StarterCharacterScripts` sont recréés à chaque apparition : ils peuvent simplement utiliser `script.Parent`.
+- Réapparition : `Players.RespawnTime` (5 s par défaut). Pour contrôler toi-même l'apparition, mets `Players.CharacterAutoLoads = false` et appelle `player:LoadCharacter()` côté serveur (l'appel bloque).
+- Les personnages ne sont pas toujours détruits quand le joueur part, ce qui peut provoquer des fuites de mémoire. Les places récents peuvent activer `Workspace.PlayerCharacterDestroyBehavior`. Sinon, détruis le personnage dans `PlayerRemoving` si ton code garde des références vers lui.
+- `Humanoid.RootPart` (normalement `HumanoidRootPart`) est la référence de position. Téléporte avec `character:PivotTo(CFrame.new(position))` côté serveur.
 
-## 2. Humanoid essentials
+## 2. L'essentiel du Humanoid
 
-| Property or API | Notes |
+| Propriété ou API | Remarques |
 |---|---|
-| `WalkSpeed` | Default 16 studs/s |
-| `UseJumpPower`, `JumpPower` / `JumpHeight` | Use one model: `JumpHeight` 7.2 studs or `JumpPower` 50 are the defaults. Mixing them up is why "jump changes do nothing" |
-| `Health`, `MaxHealth` | Change only on the server |
-| `TakeDamage(n)` | Respects `ForceField`. Setting `Health` directly ignores it |
-| `HipHeight` | Must suit the rig, or the character floats or sinks |
-| `Died`, `HealthChanged`, `StateChanged`, `Running` | Lifecycle and state events |
-| `MoveTo(pos)` + `MoveToFinished` | Walks toward a point. Times out after about 8 s (fires `false`), so call it again for long walks |
-| `ChangeState`, `SetStateEnabled` | Must run on the machine that **owns** the character: the player's client for player characters, the server for server-owned NPCs |
-| `BreakJointsOnDeath`, `RequiresNeck` | Set them for ragdolls, or to allow headless rigs |
+| `WalkSpeed` | 16 studs/s par défaut |
+| `UseJumpPower`, `JumpPower` / `JumpHeight` | Choisis un seul modèle : `JumpHeight` 7,2 studs ou `JumpPower` 50 sont les valeurs par défaut. Les mélanger explique les « mes changements de saut ne font rien » |
+| `Health`, `MaxHealth` | À modifier uniquement côté serveur |
+| `TakeDamage(n)` | Respecte le `ForceField`. Modifier `Health` directement l'ignore |
+| `HipHeight` | Doit convenir au rig, sinon le personnage flotte ou s'enfonce |
+| `Died`, `HealthChanged`, `StateChanged`, `Running` | Événements de cycle de vie et d'état |
+| `MoveTo(pos)` + `MoveToFinished` | Marche vers un point. Abandonne au bout d'environ 8 s (renvoie `false`) : rappelle-le pour les longs trajets |
+| `ChangeState`, `SetStateEnabled` | Doivent s'exécuter sur la machine **propriétaire** du personnage : le client du joueur pour un personnage joueur, le serveur pour un PNJ appartenant au serveur |
+| `BreakJointsOnDeath`, `RequiresNeck` | À régler pour les ragdolls, ou pour autoriser des rigs sans tête |
 
-- Natural health regeneration comes from the default `Health` script. Put your own script named `Health` in `StarterCharacterScripts` to replace or disable it.
-- `WalkSpeed` set by the server replicates, but an exploiter can change their own locally. Enforce speed on the server (section 7).
+- La régénération naturelle vient du script `Health` par défaut. Mets ton propre script nommé `Health` dans `StarterCharacterScripts` pour la remplacer ou la désactiver.
+- `WalkSpeed` défini par le serveur est répliqué, mais un exploiteur peut changer le sien localement. Fais respecter la vitesse côté serveur (section 7).
 
-## 3. Rig types
+## 3. Types de rig
 
-- **R15**: 15 parts (`UpperTorso`, `LowerTorso`, `LeftUpperArm` and so on), smoother animations, and body scaling. **R6**: 6 parts (`Torso`, `Left Arm` and so on).
-- Code that looks for `Torso` breaks on R15, and code that looks for `UpperTorso` breaks on R6. Prefer `HumanoidRootPart` and `Humanoid` APIs, or branch on `humanoid.RigType`.
-- Set the rig type, body scales, collision behavior and allowed clothing in Studio's Avatar Settings (in Game Settings in older Studio versions).
+- **R15** : 15 pièces (`UpperTorso`, `LowerTorso`, `LeftUpperArm`, etc.), des animations plus fluides et la mise à l'échelle du corps. **R6** : 6 pièces (`Torso`, `Left Arm`, etc.).
+- Du code qui cherche `Torso` casse en R15, et du code qui cherche `UpperTorso` casse en R6. Préfère `HumanoidRootPart` et les API du `Humanoid`, ou distingue les cas avec `humanoid.RigType`.
+- Le type de rig, les proportions du corps, le comportement des collisions et les vêtements autorisés se règlent dans les Avatar Settings de Studio (dans Game Settings sur les anciennes versions).
 
 ## 4. Animations
 
 ```lua
--- LocalScript in StarterCharacterScripts: plays a wave on key press, and it replicates to everyone
+-- LocalScript dans StarterCharacterScripts : joue un salut sur appui de touche, répliqué à tous
 local ContextActionService = game:GetService("ContextActionService")
 
 local character = script.Parent
@@ -81,8 +83,8 @@ local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 local animator = humanoid:WaitForChild("Animator") :: Animator
 
 local waveAnimation = Instance.new("Animation")
-waveAnimation.AnimationId = "rbxassetid://0000000000" -- your uploaded animation ID
-local waveTrack = animator:LoadAnimation(waveAnimation) -- load ONCE and reuse the track
+waveAnimation.AnimationId = "rbxassetid://0000000000" -- l'ID de ton animation importée
+local waveTrack = animator:LoadAnimation(waveAnimation) -- charger UNE fois et réutiliser la piste
 waveTrack.Priority = Enum.AnimationPriority.Action
 
 ContextActionService:BindAction("Wave", function(_, state)
@@ -93,36 +95,36 @@ ContextActionService:BindAction("Wave", function(_, state)
 end, true, Enum.KeyCode.G, Enum.KeyCode.ButtonY)
 ```
 
-- **Ownership is the #1 failure**: an animation only plays if the asset is owned by the experience's owner (the same user, or the same group for group games). Otherwise you get "Failed to load animation" or nothing at all. Re-upload the animation under the right owner.
-- Animations played on **your own character from a LocalScript** replicate to other players automatically. Play NPC animations on the server, or on each client for performance-heavy crowds.
-- Priority order, highest wins: `Action4` > `Action3` > `Action2` > `Action` > `Movement` > `Idle` > `Core`. A low-priority custom animation gets overridden by walking.
-- Load each track once and reuse it. Loading on every play leaks tracks, and the Animator warns after too many.
-- `track:GetMarkerReachedSignal("Hit")` syncs gameplay (damage frames, footstep sounds) to keyframe markers.
-- **Replacing default walk, run, idle or jump animations**: copy the `Animate` LocalScript from a playtest character into `StarterCharacterScripts` and change its `StringValue > Animation` IDs, or set the animation fields of a `HumanoidDescription` (section 5) on the server.
+- **La propriété de l'asset est la cause d'échec n°1** : une animation ne se joue que si l'asset appartient au propriétaire de l'expérience (le même utilisateur, ou le même groupe pour un jeu de groupe). Sinon, tu obtiens « Failed to load animation », ou rien du tout. Réimporte l'animation sous le bon propriétaire.
+- Les animations jouées sur **ton propre personnage depuis un LocalScript** sont répliquées automatiquement aux autres joueurs. Joue les animations des PNJ côté serveur, ou sur chaque client pour les foules gourmandes en ressources.
+- Ordre des priorités, la plus haute l'emporte : `Action4` > `Action3` > `Action2` > `Action` > `Movement` > `Idle` > `Core`. Une animation personnalisée de faible priorité est écrasée par la marche.
+- Charge chaque piste une fois et réutilise-la. Charger à chaque lecture accumule les pistes, et l'Animator avertit au-delà d'un certain nombre.
+- `track:GetMarkerReachedSignal("Hit")` synchronise le jeu (moments des dégâts, bruits de pas) avec les marqueurs des images clés.
+- **Remplacer les animations par défaut de marche, course, attente ou saut** : copie le LocalScript `Animate` d'un personnage en test dans `StarterCharacterScripts` et change les ID de ses `StringValue > Animation`, ou définis les champs d'animation d'une `HumanoidDescription` (section 5) côté serveur.
 
-## 5. Appearance and morphs
+## 5. Apparence et transformations
 
-- `HumanoidDescription` holds body parts, scales, accessories, clothing and animations. On the server: `local desc = humanoid:GetAppliedDescription()`, change fields (`desc.HeadScale = 1.2`, `desc.Shirt = id`), then `humanoid:ApplyDescription(desc)` (it yields, so wrap it in `pcall`).
-- `Players:GetHumanoidDescriptionFromUserId(userId)` copies another user's look. `player:LoadCharacterWithHumanoidDescription(desc)` spawns with a given look.
-- A custom rig for everyone: put a Model named **`StarterCharacter`** in `StarterPlayer`, containing a `Humanoid`, a `HumanoidRootPart` and an `Animator` inside the Humanoid, with the parts properly jointed.
-- Morph mid-game: build the new model on the server, `PivotTo` it where the old one stood, set `player.Character = newModel`, then destroy the old model. Re-apply the camera subject and animation scripts as needed.
+- `HumanoidDescription` contient les parties du corps, les proportions, les accessoires, les vêtements et les animations. Côté serveur : `local desc = humanoid:GetAppliedDescription()`, modifie les champs (`desc.HeadScale = 1.2`, `desc.Shirt = id`), puis `humanoid:ApplyDescription(desc)` (l'appel bloque, entoure-le d'un `pcall`).
+- `Players:GetHumanoidDescriptionFromUserId(userId)` copie l'apparence d'un autre utilisateur. `player:LoadCharacterWithHumanoidDescription(desc)` fait apparaître le joueur avec une apparence donnée.
+- Un rig personnalisé pour tout le monde : place un Model nommé **`StarterCharacter`** dans `StarterPlayer`, contenant un `Humanoid`, un `HumanoidRootPart` et un `Animator` dans le Humanoid, avec des pièces correctement reliées.
+- Transformation en cours de partie : construis le nouveau modèle côté serveur, place-le avec `PivotTo` là où se trouvait l'ancien, définis `player.Character = newModel`, puis détruis l'ancien modèle. Réapplique ensuite le sujet de la caméra et les scripts d'animation si besoin.
 
-## 6. NPCs and pathfinding
+## 6. PNJ et pathfinding
 
 ```lua
--- Server Script that walks an NPC to a goal and recomputes when blocked
+-- Script serveur qui fait marcher un PNJ vers un but et recalcule le chemin s'il est bloqué
 local PathfindingService = game:GetService("PathfindingService")
 
 local npc = workspace.NPCs.Guard
 local humanoid = npc:WaitForChild("Humanoid") :: Humanoid
 local root = npc:WaitForChild("HumanoidRootPart") :: BasePart
-root:SetNetworkOwner(nil) -- server simulates: no stutter when players come near
+root:SetNetworkOwner(nil) -- le serveur simule : pas de saccades quand des joueurs approchent
 
 local path = PathfindingService:CreatePath({
 	AgentRadius = 2,
 	AgentHeight = 5,
 	AgentCanJump = true,
-	Costs = { Water = 20 }, -- material names or PathfindingModifier labels
+	Costs = { Water = 20 }, -- noms de matériaux ou étiquettes de PathfindingModifier
 })
 
 local function walkTo(goal: Vector3): boolean
@@ -130,7 +132,7 @@ local function walkTo(goal: Vector3): boolean
 		path:ComputeAsync(root.Position, goal)
 	end)
 	if not ok or path.Status ~= Enum.PathStatus.Success then
-		warn("Path failed:", err or path.Status)
+		warn("Échec du calcul de chemin :", err or path.Status)
 		return false
 	end
 
@@ -148,47 +150,47 @@ local function walkTo(goal: Vector3): boolean
 		end
 		humanoid:MoveTo(waypoint.Position)
 		if not humanoid.MoveToFinished:Wait() then
-			blocked = true -- stuck or timed out
+			blocked = true -- coincé ou délai dépassé
 			break
 		end
 	end
 	blockedConn:Disconnect()
 
 	if blocked then
-		return walkTo(goal) -- recompute; add a retry cap in production
+		return walkTo(goal) -- recalcule ; ajoute une limite d'essais en production
 	end
 	return true
 end
 ```
 
-- Chasing a moving target: recompute the path every 0.5 to 1 s, or walk straight at the target with `MoveTo` when a raycast shows a clear line of sight.
-- `PathfindingModifier` (on parts, with a label used in `Costs`) and `PathfindingLink` (ladders, teleporters, jumps between gaps) shape routes.
-- Many NPCs: stagger their updates, reduce work when no player is near, and consider an `AnimationController` without a full Humanoid for purely decorative crowds.
-- Pets that follow a player usually aren't Humanoids. They're anchored or `AlignPosition`-driven models offset from the owner's root part, updated on the client for smoothness, with the server only tracking which pets are equipped.
+- Poursuivre une cible mobile : recalcule le chemin toutes les 0,5 à 1 s, ou marche droit vers la cible avec `MoveTo` quand un raycast montre une ligne de vue dégagée.
+- `PathfindingModifier` (sur des pièces, avec une étiquette utilisée dans `Costs`) et `PathfindingLink` (échelles, téléporteurs, sauts au-dessus de trous) orientent les trajets.
+- Nombreux PNJ : décale leurs mises à jour, réduis le travail quand aucun joueur n'est proche, et envisage un `AnimationController` sans Humanoid complet pour les foules purement décoratives.
+- Les pets qui suivent un joueur ne sont généralement pas des Humanoids. Ce sont des modèles ancrés ou pilotés par `AlignPosition`, décalés par rapport à la pièce racine du propriétaire, mis à jour côté client pour la fluidité ; le serveur ne garde que la liste des pets équipés.
 
-## 7. Movement authority and sanity checks
+## 7. Autorité sur les déplacements et contrôles de cohérence
 
-Each player's client owns its character's physics, so speed hacks, fly hacks and teleports are possible. The server should:
+Le client de chaque joueur possède la physique de son personnage : hacks de vitesse, de vol et de téléportation sont donc possibles. Le serveur doit :
 
-- set gameplay values (`WalkSpeed`, `JumpHeight`) itself, and keep its own record of the expected values;
-- sample each character's root position about once a second, and flag movement faster than `expectedSpeed × elapsed × 1.5` (plus slack for falling, knockback, vehicles, and teleports the server performed). Correct the player by moving them back to the last good position, and only escalate after repeated violations;
-- never trust client reports of hits, positions or distances for rewards (`roblox-networking`).
+- définir lui-même les valeurs de jeu (`WalkSpeed`, `JumpHeight`) et garder sa propre trace des valeurs attendues ;
+- échantillonner la position racine de chaque personnage environ une fois par seconde, et signaler un déplacement plus rapide que `vitesseAttendue × temps écoulé × 1,5` (avec de la marge pour les chutes, les reculs, les véhicules et les téléportations faites par le serveur). Corrige le joueur en le ramenant à sa dernière position valide, et ne sanctionne qu'après des infractions répétées ;
+- ne jamais faire confiance aux coups, positions ou distances rapportés par le client pour les récompenses (`roblox-networking`).
 
-Client-side movement features (sprint, dash, double jump) are fine to implement in a LocalScript for responsiveness. Tell the server about the mode change ("sprinting") so its speed check uses the right limit.
+Les fonctions de déplacement côté client (sprint, ruée, double saut) peuvent être codées dans un LocalScript pour la réactivité. Signale au serveur le changement de mode (« sprint ») pour que son contrôle de vitesse utilise la bonne limite.
 
-## 8. Custom movement
+## 8. Déplacements personnalisés
 
-- Small tweaks: change `WalkSpeed` and `JumpHeight`, `SetStateEnabled`, and use `humanoid:Move(direction)` or `LinearVelocity` for dashes, on the owning client.
-- Full custom controllers: `ControllerManager` with `GroundController`, `AirController`, `ClimbController` and `SwimController` replaces Humanoid's built-in physics with tunable, physics-based controllers. Suggest it when the user needs movement the Humanoid can't express (wall running, custom gravity), and point them to the current Creator Docs, since it's newer and evolving.
+- Petits ajustements : modifie `WalkSpeed` et `JumpHeight`, utilise `SetStateEnabled`, et `humanoid:Move(direction)` ou `LinearVelocity` pour les ruées, sur le client propriétaire.
+- Contrôleurs entièrement personnalisés : `ControllerManager` avec `GroundController`, `AirController`, `ClimbController` et `SwimController` remplace la physique intégrée du Humanoid par des contrôleurs physiques réglables. Propose-le quand l'utilisateur a besoin de déplacements que le Humanoid ne permet pas (course sur les murs, gravité personnalisée), et renvoie-le à la Creator Documentation actuelle, car c'est plus récent et en évolution.
 
-## 9. Camera basics (client)
+## 9. Bases de la caméra (client)
 
-- `workspace.CurrentCamera`. For cutscenes, set `CameraType = Scriptable` and tween `CFrame`. Restore `CameraType = Custom` and `CameraSubject = humanoid` afterwards.
-- Lock first person with `player.CameraMode = Enum.CameraMode.LockFirstPerson`. Limit zoom with `player.CameraMaxZoomDistance` and `CameraMinZoomDistance`.
-- After a morph or respawn, re-point `CameraSubject` at the new Humanoid if the camera seems stuck.
+- `workspace.CurrentCamera`. Pour les cinématiques, mets `CameraType = Scriptable` et anime `CFrame` par tween. Rétablis ensuite `CameraType = Custom` et `CameraSubject = humanoid`.
+- Bloque la première personne avec `player.CameraMode = Enum.CameraMode.LockFirstPerson`. Limite le zoom avec `player.CameraMaxZoomDistance` et `CameraMinZoomDistance`.
+- Après une transformation ou une réapparition, redirige `CameraSubject` vers le nouveau Humanoid si la caméra semble bloquée.
 
-## 10. How to answer
+## 10. Comment répondre
 
-- Hook `CharacterAdded` (never only the current character), and say whether each script is server, client, or in `StarterCharacterScripts`.
-- For animations, always mention asset ownership and priority. For NPCs, always set server network ownership.
-- For anything that grants damage, rewards or speed, keep the decision on the server.
+- Branche-toi sur `CharacterAdded` (jamais seulement sur le personnage actuel), et précise si chaque script est côté serveur, côté client, ou dans `StarterCharacterScripts`.
+- Pour les animations, mentionne toujours la propriété de l'asset et la priorité. Pour les PNJ, attribue toujours la propriété réseau au serveur.
+- Pour tout ce qui accorde des dégâts, des récompenses ou de la vitesse, garde la décision côté serveur.

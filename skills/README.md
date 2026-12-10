@@ -1,38 +1,40 @@
-# Workspace skills
+# Skills de l'espace de travail
 
-Skills in this folder are discovered by `jarvis skill ...` commands run from the repository root (`./skills`). Each one is a directory with a `SKILL.md` that follows the [agentskills.io](https://agentskills.io/specification) format, so the same folders also work as Claude Code skills.
+Les commandes `jarvis skill ...` lancées depuis la racine du dépôt découvrent les skills de ce dossier (`./skills`). Chacune est un dossier contenant un `SKILL.md` au format [agentskills.io](https://agentskills.io/specification) : les mêmes dossiers fonctionnent donc aussi comme skills Claude Code.
 
-## Roblox game development pack
+## Pack développement de jeux Roblox
 
-| Skill | Covers |
+Les skills sont rédigées en français. Les noms des skills, les API Roblox, les identifiants dans le code et les noms de menus de Studio restent en anglais.
+
+| Skill | Contenu |
 |---|---|
-| `roblox-luau` | Modern Luau, script types and where they live, modules, cleanup, errors, performance |
-| `roblox-datastores` | Safe save/load template, UpdateAsync, session locking, limits, leaderboards, MemoryStores |
-| `roblox-ui` | Responsive ScreenGuis, layouts, cross-platform input, tweens, world UI, text filtering |
-| `roblox-networking` | Replication, remotes, server-side validation, StreamingEnabled, cross-server messaging |
-| `roblox-physics` | Constraints, assemblies, network ownership, raycasts and spatial queries, collision groups |
-| `roblox-characters` | Character lifecycle, Humanoid, animations, appearance, NPC pathfinding, movement checks |
-| `roblox-studio-workflow` | Project layout, testing and profiling, publishing, Rojo, Git, CI, AI-assisted workflows |
-| `roblox-simulator-economy` | Simulator loops and formulas, grant/spend module, eggs, ProcessReceipt, trading, pacing simulator |
+| `roblox-luau` | Luau moderne, types de scripts et leur emplacement, modules, nettoyage, erreurs, performances |
+| `roblox-datastores` | Modèle de sauvegarde sûr, UpdateAsync, verrous de session, limites, classements, MemoryStores |
+| `roblox-ui` | ScreenGuis adaptatifs, layouts, saisie multiplateforme, tweens, interface dans le monde, filtrage du texte |
+| `roblox-networking` | Réplication, remotes, validation côté serveur, StreamingEnabled, messages entre serveurs |
+| `roblox-physics` | Contraintes, assemblages, propriété réseau, raycasts et requêtes spatiales, groupes de collision |
+| `roblox-characters` | Cycle de vie du personnage, Humanoid, animations, apparence, pathfinding des PNJ, contrôles de déplacement |
+| `roblox-studio-workflow` | Organisation du projet, tests et profilage, publication, Rojo, Git, CI, workflows assistés par IA |
+| `roblox-simulator-economy` | Boucles et formules de simulateur, module de gain et de dépense, œufs, ProcessReceipt, échanges, simulateur de rythme |
 
-The skills reference each other by name. Installing all of them together works best.
+Les skills se citent entre elles par leur nom : elles fonctionnent mieux installées ensemble.
 
-## Using them
+## Utilisation
 
 ```bash
-# OpenJarvis, from the repository root
+# OpenJarvis, depuis la racine du dépôt
 jarvis skill list
 jarvis skill info roblox-datastores
 
-# OpenJarvis, from anywhere: copy into the user skills folder
+# OpenJarvis, depuis n'importe où : copie dans le dossier de skills de l'utilisateur
 cp -r skills/roblox-* ~/.openjarvis/skills/
 
-# Claude Code: project-level or personal skills
-cp -r skills/roblox-* .claude/skills/      # this project only
-cp -r skills/roblox-* ~/.claude/skills/    # all projects
+# Claude Code : skills du projet ou personnelles
+cp -r skills/roblox-* .claude/skills/      # ce projet uniquement
+cp -r skills/roblox-* ~/.claude/skills/    # tous les projets
 ```
 
-`roblox-simulator-economy/scripts/simulate_pacing.py` is a standard-library Python script for balancing an economy:
+`roblox-simulator-economy/scripts/simulate_pacing.py` est un script Python (bibliothèque standard uniquement) qui aide à équilibrer une économie :
 
 ```bash
 python skills/roblox-simulator-economy/scripts/simulate_pacing.py --example > economy.json

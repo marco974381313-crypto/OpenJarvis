@@ -1,66 +1,68 @@
 ---
 name: roblox-ui
-description: "Build Roblox user interfaces that scale across phone, tablet, PC and console. Covers ScreenGui setup and ResetOnSpawn, Scale vs Offset sizing, AnchorPoint, UI constraints and layouts (UIListLayout, UIGridLayout, UIPadding, UIFlexItem, AutomaticSize, ScrollingFrame), styling (UICorner, UIStroke, UIGradient), TweenService animation, cross-platform input with Activated and ContextActionService, gamepad selection, BillboardGui, SurfaceGui, ProximityPrompt, text filtering and localization, and wiring UI to the server through remotes. Use this skill whenever the user builds or fixes a Roblox menu, HUD, shop, inventory screen, button, health bar, notification or overhead name tag, says their UI looks wrong on mobile, disappears on respawn, or doesn't respond to clicks, or asks about React-lua, Fusion or Vide."
+description: "Construire des interfaces Roblox qui s'adaptent au téléphone, à la tablette, au PC et à la console. Couvre la mise en place des ScreenGui et ResetOnSpawn, Scale ou Offset, AnchorPoint, les contraintes et layouts (UIListLayout, UIGridLayout, UIPadding, UIFlexItem, AutomaticSize, ScrollingFrame), le style (UICorner, UIStroke, UIGradient), les animations TweenService, la saisie multiplateforme avec Activated et ContextActionService, la navigation à la manette, BillboardGui, SurfaceGui, ProximityPrompt, le filtrage et la traduction des textes, et le lien avec le serveur par remotes. Utilise cette skill dès que l'utilisateur crée ou corrige un menu, HUD, boutique, inventaire, bouton, barre de vie, notification ou étiquette de nom Roblox, dit que son interface s'affiche mal sur mobile, disparaît à la réapparition ou ne réagit pas aux clics, ou parle de React-lua, Fusion ou Vide."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, ui, gui, gamedev]
 ---
 
-# Roblox UI
+# Interfaces Roblox
 
-Goal: interfaces that look right on a 5-inch phone and a 4K monitor, work with touch, mouse and gamepad, and never let the client decide anything that matters.
+Objectif : des interfaces qui s'affichent bien sur un téléphone de 5 pouces comme sur un écran 4K, qui marchent au tactile, à la souris et à la manette, et qui ne laissent jamais le client décider de ce qui compte.
 
-## 1. Where UI lives
+Les noms de menus de Studio sont donnés tels qu'ils apparaissent dans l'interface en anglais.
 
-- Design `ScreenGui`s in `StarterGui`. When a character spawns, Roblox copies them into `Players.LocalPlayer.PlayerGui`. Scripts must change the copy in **PlayerGui**: editing `game.StarterGui` at runtime changes nothing on screen, which is a classic bug.
-- `ScreenGui.ResetOnSpawn` defaults to `true`, so the UI is destroyed and recreated on every death. Set it to `false` for HUDs, shops and anything with state that must survive respawn.
-- UI logic belongs in `LocalScript`s, either inside the ScreenGui (refer to `script.Parent`) or in `StarterPlayerScripts` with `player.PlayerGui:WaitForChild("Hud")`.
-- The server should not build or drive UI. It sends data (attributes, leaderstats, RemoteEvents), and the client renders it. UI actions go back to the server as **requests** that the server validates (see `roblox-networking`).
-- `ZIndexBehavior = Sibling` (the default for new ScreenGuis): `ZIndex` only orders siblings, and children draw above their parents.
+## 1. Où vit l'interface
 
-## 2. Sizing that works on every screen
+- Conçois les `ScreenGui` dans `StarterGui`. À chaque apparition du personnage, Roblox les copie dans `Players.LocalPlayer.PlayerGui`. Les scripts doivent modifier la copie dans **PlayerGui** : modifier `game.StarterGui` pendant le jeu ne change rien à l'écran, c'est un bug classique.
+- `ScreenGui.ResetOnSpawn` vaut `true` par défaut : l'interface est détruite et recréée à chaque mort. Mets-le à `false` pour les HUD, boutiques et tout ce qui a un état à conserver après la réapparition.
+- La logique d'interface va dans des `LocalScript`, soit dans le ScreenGui (référence `script.Parent`), soit dans `StarterPlayerScripts` avec `player.PlayerGui:WaitForChild("Hud")`.
+- Le serveur ne doit pas construire ni piloter l'interface. Il envoie des données (attributs, leaderstats, RemoteEvents), et le client les affiche. Les actions de l'interface repartent vers le serveur comme des **demandes** que le serveur valide (voir `roblox-networking`).
+- `ZIndexBehavior = Sibling` (par défaut pour les nouveaux ScreenGui) : `ZIndex` n'ordonne que des éléments frères, et les enfants s'affichent au-dessus de leur parent.
 
-- Use **Scale** for size and position, and **Offset** only for small fixed details (borders, padding, icon gaps): `UDim2.fromScale(0.3, 0.1)`. Offset-only layouts look fine in Studio but are huge on phones or tiny on 4K screens.
-- `AnchorPoint = Vector2.new(0.5, 0.5)` plus `Position = UDim2.fromScale(0.5, 0.5)` centers an element exactly.
-- Add a `UIAspectRatioConstraint` to anything that must keep its shape (square buttons, icons, panels), so Scale sizing doesn't stretch it.
-- `UISizeConstraint` caps the minimum and maximum pixel size. Text: either `TextScaled = true` with a `UITextSizeConstraint` (`MaxTextSize`) so it doesn't balloon, or fixed `TextSize` values inside containers that scale.
-- `UIScale` on a root frame scales a whole menu, which is handy for a single "UI size" setting.
-- Safe area: `ScreenGui.ScreenInsets` (`CoreUISafeInsets` by default) keeps UI clear of the Roblox top bar and phone notches. Use `None` only for full-screen backgrounds.
-- Test in Studio's **Device Emulator** (phone, tablet, console, and several aspect ratios) before calling UI done.
+## 2. Des tailles qui marchent sur tous les écrans
 
-## 3. Layouts
+- Utilise **Scale** pour la taille et la position, et **Offset** seulement pour de petits détails fixes (bordures, marges, espaces entre icônes) : `UDim2.fromScale(0.3, 0.1)`. Une interface tout en Offset paraît correcte dans Studio, mais énorme sur téléphone ou minuscule en 4K.
+- `AnchorPoint = Vector2.new(0.5, 0.5)` avec `Position = UDim2.fromScale(0.5, 0.5)` centre un élément exactement.
+- Ajoute un `UIAspectRatioConstraint` à tout ce qui doit garder sa forme (boutons carrés, icônes, panneaux), pour que Scale ne l'étire pas.
+- `UISizeConstraint` borne la taille minimale et maximale en pixels. Pour le texte : soit `TextScaled = true` avec un `UITextSizeConstraint` (`MaxTextSize`) pour éviter qu'il gonfle, soit des `TextSize` fixes dans des conteneurs qui s'adaptent.
+- Un `UIScale` sur un cadre racine met tout un menu à l'échelle, pratique pour un réglage unique « taille de l'interface ».
+- Zone sûre : `ScreenGui.ScreenInsets` (`CoreUISafeInsets` par défaut) garde l'interface à l'écart de la barre Roblox et des encoches des téléphones. Utilise `None` uniquement pour les fonds plein écran.
+- Teste dans le **Device Emulator** de Studio (téléphone, tablette, console et plusieurs formats d'écran) avant de considérer une interface comme terminée.
 
-- `UIListLayout`: stacks children. Use `FillDirection`, `Padding`, `HorizontalAlignment` and `VerticalAlignment`, set `SortOrder = LayoutOrder`, and give each child a `LayoutOrder`. `Wraps = true` plus `UIFlexItem` children give flexbox-style grow and shrink.
-- `UIGridLayout`: inventories and shops. Use `CellSize` (Scale) with `CellPadding`, and add a `UIAspectRatioConstraint` inside the layout for square cells.
-- `UIPadding` for inner margins. `AutomaticSize` (X, Y or XY) lets a frame grow with its content.
-- Scrolling lists: a `ScrollingFrame` with `AutomaticCanvasSize = Y` and `CanvasSize = UDim2.new()`. Set `ScrollingDirection` so the frame doesn't also scroll sideways.
-- Lists with hundreds of entries: reuse a fixed pool of row frames (virtualize) instead of creating one GuiObject per item.
+## 3. Les layouts
 
-## 4. Styling
+- `UIListLayout` : empile les enfants. Utilise `FillDirection`, `Padding`, `HorizontalAlignment` et `VerticalAlignment`, règle `SortOrder = LayoutOrder` et donne un `LayoutOrder` à chaque enfant. `Wraps = true` avec des enfants `UIFlexItem` donne un comportement de type flexbox (agrandir, rétrécir).
+- `UIGridLayout` : inventaires et boutiques. Utilise `CellSize` (en Scale) avec `CellPadding`, et ajoute un `UIAspectRatioConstraint` dans le layout pour des cases carrées.
+- `UIPadding` pour les marges intérieures. `AutomaticSize` (X, Y ou XY) fait grandir un cadre avec son contenu.
+- Listes défilantes : un `ScrollingFrame` avec `AutomaticCanvasSize = Y` et `CanvasSize = UDim2.new()`. Règle `ScrollingDirection` pour que le cadre ne défile pas aussi sur les côtés.
+- Listes de centaines d'éléments : réutilise un nombre fixe de lignes (virtualisation) au lieu de créer un GuiObject par élément.
 
-- `UICorner` (rounded corners), `UIStroke` (outlines; `ApplyStrokeMode = Border` for frame borders, `Contextual` for text outlines), `UIGradient` (colors, transparency, rotation).
-- `ImageLabel.ScaleType = Slice` with `SliceCenter` makes 9-slice panels that stretch cleanly.
-- Fade a whole panel with `CanvasGroup.GroupTransparency`. It renders the panel to a texture, so it costs memory: use it for a few panels, not every list row.
-- `RichText = true` enables `<b>`, `<i>`, `<font color="#FFD700">` and similar tags in text.
+## 4. Le style
 
-## 5. Input that works on every device
+- `UICorner` (coins arrondis), `UIStroke` (contours ; `ApplyStrokeMode = Border` pour les bordures de cadres, `Contextual` pour le contour du texte), `UIGradient` (couleurs, transparence, rotation).
+- `ImageLabel.ScaleType = Slice` avec `SliceCenter` crée des panneaux en 9 parties qui s'étirent proprement.
+- Pour faire disparaître un panneau entier en fondu, utilise `CanvasGroup.GroupTransparency`. Il rend le panneau dans une texture, donc il coûte de la mémoire : réserve-le à quelques panneaux, pas à chaque ligne d'une liste.
+- `RichText = true` active les balises `<b>`, `<i>`, `<font color="#FFD700">` et similaires dans le texte.
 
-- Use `GuiButton.Activated` for buttons. It fires for mouse, touch and gamepad. `MouseButton1Click` misses some input types.
-- Actions with keyboard shortcuts (sprint, open inventory): use `ContextActionService:BindAction(name, handler, createTouchButton, Enum.KeyCode.E, Enum.KeyCode.ButtonX)`. Passing `true` for `createTouchButton` adds an on-screen button on mobile.
-- Raw input with `UserInputService.InputBegan`: ignore the event when its second argument `gameProcessedEvent` is `true`, which means the player was typing in chat or clicking UI.
-- Gamepad: make buttons `Selectable`, set `GuiService.SelectedObject` when a menu opens, and use `NextSelectionUp`, `NextSelectionDown`, `NextSelectionLeft` and `NextSelectionRight` when the automatic navigation guesses wrong.
-- Adapt prompts to the device with `UserInputService:GetLastInputType()` and `LastInputTypeChanged`, rather than assuming `TouchEnabled` means phone (touchscreen laptops exist).
-- Hide default UI when needed, from a LocalScript: `StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)`.
+## 5. Une saisie qui marche sur tous les appareils
 
-## 6. Example: HUD with coin counter and buy button
+- Utilise `GuiButton.Activated` pour les boutons. Il se déclenche à la souris, au tactile et à la manette. `MouseButton1Click` rate certains types de saisie.
+- Actions avec raccourci clavier (sprint, ouverture de l'inventaire) : utilise `ContextActionService:BindAction(name, handler, createTouchButton, Enum.KeyCode.E, Enum.KeyCode.ButtonX)`. Passer `true` pour `createTouchButton` ajoute un bouton à l'écran sur mobile.
+- Saisie brute avec `UserInputService.InputBegan` : ignore l'événement quand son second argument `gameProcessedEvent` vaut `true`, ce qui veut dire que le joueur tapait dans le chat ou cliquait sur l'interface.
+- Manette : rends les boutons `Selectable`, définis `GuiService.SelectedObject` à l'ouverture d'un menu, et utilise `NextSelectionUp`, `NextSelectionDown`, `NextSelectionLeft` et `NextSelectionRight` quand la navigation automatique se trompe.
+- Adapte les indications à l'appareil avec `UserInputService:GetLastInputType()` et `LastInputTypeChanged`, plutôt que de supposer que `TouchEnabled` signifie téléphone (les PC portables à écran tactile existent).
+- Masque l'interface par défaut si besoin, depuis un LocalScript : `StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)`.
+
+## 6. Exemple : HUD avec compteur de pièces et bouton d'achat
 
 ```lua
 -- StarterGui/Hud (ScreenGui, ResetOnSpawn = false)
 --   CoinsLabel (TextLabel)
 --   BuyButton (TextButton) > UIScale
---   HudController (LocalScript): this script
+--   HudController (LocalScript) : ce script
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -72,63 +74,63 @@ local buyButton = gui:WaitForChild("BuyButton") :: TextButton
 local buttonScale = buyButton:WaitForChild("UIScale") :: UIScale
 local requestPurchase = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestPurchase") :: RemoteEvent
 
--- The server sets the "Coins" attribute on the Player. The client only displays it.
+-- Le serveur définit l'attribut "Coins" sur le Player. Le client se contente de l'afficher.
 local function render()
-	coinsLabel.Text = `Coins: {player:GetAttribute("Coins") or 0}`
+	coinsLabel.Text = `Pièces : {player:GetAttribute("Coins") or 0}`
 end
 player:GetAttributeChangedSignal("Coins"):Connect(render)
 render()
 
 local pressTween = TweenService:Create(
 	buttonScale,
-	TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true), -- plays, then reverses
+	TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true), -- joue puis revient
 	{ Scale = 0.92 }
 )
 
 buyButton.Activated:Connect(function()
 	pressTween:Play()
-	requestPurchase:FireServer("SpeedUpgrade") -- an intent only: the server checks price and balance
+	requestPurchase:FireServer("SpeedUpgrade") -- une simple intention : le serveur vérifie le prix et le solde
 end)
 ```
 
-## 7. Animation
+## 7. Les animations
 
-- Use `TweenService:Create(instance, TweenInfo.new(time, style, direction), goals):Play()` for size, position, transparency and color. Tweening `Size` or `Position` on a child that a layout controls fights the layout, so tween a `UIScale` or an inner frame instead.
-- Store the tween and call `:Cancel()` before starting a new one on the same property, or rapid clicks stack up.
-- Open and close menus by tweening `Position` from off-screen, or by tweening transparency on a `CanvasGroup`. Also toggle `Visible` so hidden menus don't catch clicks.
+- Utilise `TweenService:Create(instance, TweenInfo.new(durée, style, direction), objectifs):Play()` pour la taille, la position, la transparence et la couleur. Animer `Size` ou `Position` sur un enfant contrôlé par un layout entre en conflit avec le layout : anime plutôt un `UIScale` ou un cadre intérieur.
+- Garde le tween dans une variable et appelle `:Cancel()` avant d'en lancer un nouveau sur la même propriété, sinon les clics rapides s'empilent.
+- Ouvre et ferme les menus en animant `Position` depuis l'extérieur de l'écran, ou en animant la transparence d'un `CanvasGroup`. Bascule aussi `Visible` pour que les menus cachés n'interceptent pas les clics.
 
-## 8. UI in the 3D world
+## 8. L'interface dans le monde 3D
 
-- **BillboardGui** (name tags, health bars above heads): set `Adornee` to a part (or parent it there), use a Scale size so it scales with distance, and set `MaxDistance`. Turn `AlwaysOnTop` off unless it must be seen through walls.
-- **SurfaceGui** (screens, signs, leaderboard boards): place it on a part face (`Face`), and use `SizingMode = PixelsPerStud` for consistent text sharpness. For clickable SurfaceGuis, the reliable pattern is to keep the SurfaceGui in `StarterGui` (so each player gets a copy in PlayerGui) with its `Adornee` set to the part. A LocalScript beside it then handles the buttons. LocalScripts don't run in Workspace.
-- **ProximityPrompt**: the built-in "press E to interact" prompt, with touch and gamepad support included. Handle `Triggered` on the **server** for gameplay effects. Use `Style = Custom` with `PromptShown` and `PromptHidden` on the client for a custom look.
+- **BillboardGui** (étiquettes de nom, barres de vie au-dessus des têtes) : définis `Adornee` sur une pièce (ou place-le dedans), utilise une taille en Scale pour qu'il s'adapte à la distance, et règle `MaxDistance`. Désactive `AlwaysOnTop` sauf s'il doit se voir à travers les murs.
+- **SurfaceGui** (écrans, panneaux, tableaux de classement) : place-le sur une face de pièce (`Face`) et utilise `SizingMode = PixelsPerStud` pour un texte d'une netteté constante. Pour un SurfaceGui cliquable, le pattern fiable est de le garder dans `StarterGui` (chaque joueur en reçoit une copie dans PlayerGui) avec son `Adornee` réglé sur la pièce. Un LocalScript à côté gère alors les boutons. Les LocalScripts ne s'exécutent pas dans le Workspace.
+- **ProximityPrompt** : l'invite intégrée « appuie sur E pour interagir », avec la prise en charge du tactile et de la manette. Gère `Triggered` **côté serveur** pour les effets de jeu. Utilise `Style = Custom` avec `PromptShown` et `PromptHidden` côté client pour un look personnalisé.
 
-## 9. Text safety and localization
+## 9. Sécurité et traduction des textes
 
-- Any text one player types that other players will see (pet names, signs, chat-like features, trade notes) must be filtered on the server with `TextService:FilterStringAsync` before it's displayed or saved. This is a Roblox policy requirement, not optional.
-- `AutoLocalize` (on by default) plus a `LocalizationTable` translates static strings. Build sentences from translatable templates, not from concatenated fragments.
-- Measure text with `TextService:GetTextBoundsAsync` when you need exact sizes.
+- Tout texte tapé par un joueur et affiché aux autres (noms de pets, panneaux, fonctions de type chat, notes d'échange) doit être filtré côté serveur avec `TextService:FilterStringAsync` avant d'être affiché ou sauvegardé. C'est une exigence des règles Roblox, pas une option.
+- `AutoLocalize` (activé par défaut) avec une `LocalizationTable` traduit les textes fixes. Construis les phrases à partir de modèles traduisibles, pas de fragments concaténés.
+- Mesure le texte avec `TextService:GetTextBoundsAsync` quand tu as besoin d'une taille exacte.
 
-## 10. Architecture for bigger UIs
+## 10. Architecture des interfaces plus grandes
 
-- Keep one source of truth (a state table or attributes), and write `render()` functions that redraw from state, rather than many handlers that edit labels independently.
-- For large projects, a declarative library helps: React (`react-lua`, the jsdotlua packages), Fusion, or Vide. Pick one per project. Only recommend them when the user's UI is complex or they ask; plain Instances are fine for small games.
-- One controller LocalScript or module per screen. Open and close screens through a small UI manager so only one modal is open at a time.
+- Garde une seule source de vérité (une table d'état ou des attributs), et écris des fonctions `render()` qui redessinent à partir de l'état, plutôt que de nombreux handlers qui modifient chacun leurs étiquettes.
+- Pour les gros projets, une bibliothèque déclarative aide : React (`react-lua`, les paquets jsdotlua), Fusion ou Vide. Choisis-en une par projet. Ne les recommande que si l'interface est complexe ou si l'utilisateur le demande : des Instances simples suffisent pour les petits jeux.
+- Un LocalScript ou module contrôleur par écran. Ouvre et ferme les écrans via un petit gestionnaire d'interface pour qu'une seule fenêtre modale soit ouverte à la fois.
 
-## 11. Common bugs
+## 11. Bugs courants
 
-| Symptom | Fix |
+| Symptôme | Correction |
 |---|---|
-| UI resets or vanishes after dying | `ResetOnSpawn = false` |
-| Script edits don't show up | You're editing `StarterGui`, not `PlayerGui` |
-| Perfect in Studio, broken on phone | Offset sizes: switch to Scale plus aspect-ratio constraints |
-| Button doesn't respond | An invisible frame with `Active = true` (or a higher ZIndex) covers it, the button sits in a `Visible = false` parent, or the handler uses `MouseButton1Click` on touch |
-| Text too big or too small | `TextScaled` without a `UITextSizeConstraint` |
-| Top of the UI hidden behind the Roblox top bar or notch | Check `ScreenInsets` |
-| Clicking UI also fires a game action | Check `gameProcessedEvent` in the input handler |
+| L'interface se réinitialise ou disparaît après une mort | `ResetOnSpawn = false` |
+| Les modifications du script ne s'affichent pas | Tu modifies `StarterGui`, pas `PlayerGui` |
+| Parfait dans Studio, cassé sur téléphone | Tailles en Offset : passe en Scale avec des contraintes de proportions |
+| Un bouton ne réagit pas | Un cadre invisible avec `Active = true` (ou un ZIndex plus élevé) le recouvre, le bouton est dans un parent `Visible = false`, ou le handler utilise `MouseButton1Click` au tactile |
+| Texte trop gros ou trop petit | `TextScaled` sans `UITextSizeConstraint` |
+| Le haut de l'interface est caché par la barre Roblox ou l'encoche | Vérifie `ScreenInsets` |
+| Cliquer sur l'interface déclenche aussi une action de jeu | Vérifie `gameProcessedEvent` dans le handler de saisie |
 
-## 12. How to answer
+## 12. Comment répondre
 
-- Give the Explorer hierarchy the code expects (as in the section 6 example), plus the script.
-- Default to Scale sizing, `Activated`, `ResetOnSpawn = false` for persistent UI, and server-validated actions.
-- For a shop or purchase button, describe both halves: the client UI and the server handler (`roblox-networking`, `roblox-simulator-economy`).
+- Donne la hiérarchie Explorer attendue par le code (comme dans l'exemple de la section 6), en plus du script.
+- Par défaut : tailles en Scale, `Activated`, `ResetOnSpawn = false` pour l'interface persistante, et des actions validées par le serveur.
+- Pour une boutique ou un bouton d'achat, décris les deux moitiés : l'interface client et le handler serveur (`roblox-networking`, `roblox-simulator-economy`).

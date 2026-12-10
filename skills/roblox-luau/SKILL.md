@@ -1,55 +1,57 @@
 ---
 name: roblox-luau
-description: "Write, review and debug Luau code for Roblox experiences. Covers modern idiomatic Luau (type annotations, --!strict, the task library, string interpolation, generalized iteration), where each script type must live, ModuleScript and OOP patterns, connection cleanup, yielding and error handling, performance, and the meaning of common runtime errors. Use this skill whenever the user writes, pastes or asks about any Roblox Script, LocalScript or ModuleScript, mentions game:GetService, Instance.new, task.wait, WaitForChild or \"Luau\", or is fixing a Roblox script error, even if they just say \"Lua\" or \"my Roblox script\"."
+description: "Écrire, relire et déboguer du code Luau pour des expériences Roblox. Couvre le Luau moderne et idiomatique (annotations de type, --!strict, bibliothèque task, interpolation de chaînes, itération généralisée), l'emplacement de chaque type de script, les patterns ModuleScript et POO, le nettoyage des connexions, les appels bloquants et la gestion d'erreurs, les performances, et la signification des erreurs courantes. Utilise cette skill dès que l'utilisateur écrit, colle ou pose une question sur un Script, LocalScript ou ModuleScript Roblox, mentionne game:GetService, Instance.new, task.wait, WaitForChild ou « Luau », ou corrige une erreur de script Roblox, même s'il dit juste « Lua » ou « mon script Roblox »."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, gamedev, scripting]
 ---
 
-# Roblox Luau
+# Luau pour Roblox
 
-Goal: produce code a Roblox developer can paste into Studio and have it work the first time, in the right place, without deprecated APIs or hidden leaks.
+Objectif : produire du code qu'un développeur Roblox peut coller dans Studio et qui marche du premier coup, au bon endroit, sans API dépréciée ni fuite cachée.
 
-Related skills: `roblox-networking` (remotes, client/server trust), `roblox-datastores` (saving), `roblox-ui`, `roblox-physics`, `roblox-characters`, `roblox-studio-workflow`, `roblox-simulator-economy`.
+Skills liées : `roblox-networking` (remotes, confiance client/serveur), `roblox-datastores` (sauvegarde), `roblox-ui`, `roblox-physics`, `roblox-characters`, `roblox-studio-workflow`, `roblox-simulator-economy`.
 
-## 1. Decide where the code runs before writing it
+Les noms de menus de Studio sont donnés tels qu'ils apparaissent dans l'interface en anglais.
 
-Most "my script does nothing" bugs are correct code in the wrong container. Always tell the user the script type and its exact Explorer location.
+## 1. Savoir où le code s'exécute avant de l'écrire
 
-| Script type | Runs on | Put it in |
+La plupart des bugs « mon script ne fait rien » viennent d'un code correct placé dans le mauvais conteneur. Indique toujours à l'utilisateur le type de script et son emplacement exact dans l'Explorer.
+
+| Type de script | S'exécute sur | À placer dans |
 |---|---|---|
-| `Script` | Server | `ServerScriptService` (preferred), or inside a Workspace model |
-| `LocalScript` | That player's client | `StarterPlayer.StarterPlayerScripts` (once per session), `StarterPlayer.StarterCharacterScripts` (re-runs each spawn), `StarterGui` (inside a ScreenGui), `ReplicatedFirst` (loading screens), or a Tool |
-| `ModuleScript` | Whoever `require`s it | `ReplicatedStorage` (shared), `ServerScriptService` / `ServerStorage` (server-only) |
+| `Script` | Le serveur | `ServerScriptService` (de préférence), ou dans un modèle du Workspace |
+| `LocalScript` | Le client du joueur | `StarterPlayer.StarterPlayerScripts` (une fois par session), `StarterPlayer.StarterCharacterScripts` (relancé à chaque apparition), `StarterGui` (dans un ScreenGui), `ReplicatedFirst` (écrans de chargement), ou un Tool |
+| `ModuleScript` | Celui qui le `require` | `ReplicatedStorage` (partagé), `ServerScriptService` / `ServerStorage` (serveur uniquement) |
 
-- A `LocalScript` in `Workspace` or `ServerScriptService` never runs. A `Script` reading `Players.LocalPlayer` gets `nil`.
-- `Script.RunContext` (`Server` / `Client`) lets a `Script` run from any container, such as `ReplicatedStorage`. `Legacy` (the default) keeps the classic rules above.
-- A ModuleScript runs once per Luau VM and caches its return value. The server and each client get their own copy, so module state is never shared between them. Each Actor also gets its own copy.
+- Un `LocalScript` dans le `Workspace` ou dans `ServerScriptService` ne s'exécute jamais. Un `Script` qui lit `Players.LocalPlayer` obtient `nil`.
+- `Script.RunContext` (`Server` / `Client`) permet à un `Script` de s'exécuter depuis n'importe quel conteneur, par exemple `ReplicatedStorage`. `Legacy` (la valeur par défaut) garde les règles classiques ci-dessus.
+- Un ModuleScript s'exécute une fois par machine virtuelle Luau et met en cache sa valeur de retour. Le serveur et chaque client ont leur propre copie : l'état d'un module n'est jamais partagé entre eux. Chaque Actor a aussi sa propre copie.
 
-## 2. Modern Luau defaults
+## 2. Les réflexes du Luau moderne
 
-| Prefer | Instead of | Why |
+| Préférer | Plutôt que | Pourquoi |
 |---|---|---|
-| `task.wait(s)`, `task.spawn(f, ...)`, `task.defer(f)`, `task.delay(s, f)`, `task.cancel(thread)` | `wait`, `spawn`, `delay` | The old globals are deprecated, throttled and imprecise |
-| `` `Coins: {coins}` `` | `"Coins: " .. coins` | String interpolation is clearer and calls `tostring` for you |
-| `x += 1`, `s ..= "!"` | `x = x + 1` | Compound assignment |
-| `if cond then a else b` (expression) | `cond and a or b` | The `and/or` idiom silently breaks when `a` is `false` or `nil` |
-| `for k, v in tbl do` | `pairs(tbl)` / `ipairs(tbl)` | Generalized iteration; arrays still iterate in order |
-| `continue` | nested `if` blocks | Supported in Luau loops |
-| `a // b` | `math.floor(a / b)` | Floor division operator |
-| `game:GetService("Players")` | `game.Players` | Works even if the service is renamed or not created yet |
-| `local p = Instance.new("Part")` ... set properties ... `p.Parent = workspace` last | `Instance.new("Part", workspace)` | Parenting first replicates and fires change events for every later property write |
-| `Animator:LoadAnimation(anim)` | `Humanoid:LoadAnimation` | Deprecated |
-| `model:PivotTo(cf)` / `model:GetPivot()` | `SetPrimaryPartCFrame` | Deprecated |
-| `workspace:Raycast(origin, dir, params)` | `workspace:FindPartOnRay` | Deprecated |
-| `RaycastFilterType.Exclude` / `Include` | `Blacklist` / `Whitelist` | Renamed |
-| `signal:Once(fn)` | connect then disconnect inside the handler | Built in |
+| `task.wait(s)`, `task.spawn(f, ...)`, `task.defer(f)`, `task.delay(s, f)`, `task.cancel(thread)` | `wait`, `spawn`, `delay` | Les anciennes fonctions globales sont dépréciées, bridées et imprécises |
+| `` `Pièces : {coins}` `` | `"Pièces : " .. coins` | L'interpolation est plus lisible et appelle `tostring` pour toi |
+| `x += 1`, `s ..= "!"` | `x = x + 1` | Affectation composée |
+| `if cond then a else b` (expression) | `cond and a or b` | L'idiome `and/or` casse silencieusement quand `a` vaut `false` ou `nil` |
+| `for k, v in tbl do` | `pairs(tbl)` / `ipairs(tbl)` | Itération généralisée ; les tableaux restent parcourus dans l'ordre |
+| `continue` | des `if` imbriqués | Disponible dans les boucles Luau |
+| `a // b` | `math.floor(a / b)` | Opérateur de division entière |
+| `game:GetService("Players")` | `game.Players` | Marche même si le service est renommé ou pas encore créé |
+| `local p = Instance.new("Part")` ... propriétés ... `p.Parent = workspace` en dernier | `Instance.new("Part", workspace)` | Définir le parent en premier réplique et déclenche des événements de changement pour chaque propriété écrite ensuite |
+| `Animator:LoadAnimation(anim)` | `Humanoid:LoadAnimation` | Déprécié |
+| `model:PivotTo(cf)` / `model:GetPivot()` | `SetPrimaryPartCFrame` | Déprécié |
+| `workspace:Raycast(origin, dir, params)` | `workspace:FindPartOnRay` | Déprécié |
+| `RaycastFilterType.Exclude` / `Include` | `Blacklist` / `Whitelist` | Renommés |
+| `signal:Once(fn)` | se connecter puis se déconnecter dans le handler | Intégré |
 
-## 3. Types
+## 3. Les types
 
-Put `--!strict` at the top of new ModuleScripts. Annotate public function signatures and exported data shapes, so Studio's Script Analysis catches mistakes before playtest.
+Mets `--!strict` en haut des nouveaux ModuleScripts. Annote les signatures des fonctions publiques et la forme des données exportées : la Script Analysis de Studio détecte alors les erreurs avant même le test en jeu.
 
 ```lua
 --!strict
@@ -63,11 +65,11 @@ local function addItem(inv: Inventory, id: string, amount: number?)
 end
 ```
 
-- `T?` means `T | nil`. `::` casts: `gui:WaitForChild("Coins") :: TextLabel`.
-- `typeof(v)` knows Roblox types (`"Vector3"`, `"Instance"`, `"CFrame"`). `type(v)` says `"userdata"` for all of them.
-- Use `inst:IsA("BasePart")` for class checks: it respects inheritance. Comparing `ClassName` does not.
+- `T?` signifie `T | nil`. `::` force un type : `gui:WaitForChild("Coins") :: TextLabel`.
+- `typeof(v)` connaît les types Roblox (`"Vector3"`, `"Instance"`, `"CFrame"`). `type(v)` répond `"userdata"` pour tous.
+- Utilise `inst:IsA("BasePart")` pour tester une classe : cela respecte l'héritage. Comparer `ClassName` ne le fait pas.
 
-## 4. Module and class pattern
+## 4. Pattern de module et de classe
 
 ```lua
 --!strict
@@ -95,15 +97,15 @@ end
 return Cooldown
 ```
 
-Use `.` to define with an explicit `self` and `:` to call (`cd:tryUse()`). Calling a method with `.` instead of `:` is a frequent cause of "attempt to index nil".
+On définit avec `.` et un `self` explicite, et on appelle avec `:` (`cd:tryUse()`). Appeler une méthode avec `.` au lieu de `:` est une cause fréquente de « attempt to index nil ».
 
-For larger games, a common layout is one server bootstrap `Script` and one client bootstrap `LocalScript`, each requiring a folder of modules ("services" on the server, "controllers" on the client). Suggest it for anything beyond a few scripts, but don't force it on small projects.
+Pour les jeux plus gros, une organisation courante est un `Script` d'amorçage côté serveur et un `LocalScript` d'amorçage côté client, qui chargent chacun un dossier de modules (des « services » côté serveur, des « controllers » côté client). Propose-la dès qu'il y a plus de quelques scripts, sans l'imposer aux petits projets.
 
-## 5. Connections, cleanup and leaks
+## 5. Connexions, nettoyage et fuites de mémoire
 
-- Every `:Connect` returns an `RBXScriptConnection`. Destroying an Instance disconnects connections on that Instance's own events. Connections to long-lived signals (`RunService.Heartbeat`, `Players.PlayerAdded`, another object's events) stay alive until you disconnect them, along with everything their closures capture.
-- Keep per-player state in tables keyed by `Player`, and clear the entry in `Players.PlayerRemoving`.
-- Group connections so one call cleans them up. Community libraries (Trove, Janitor, Maid) do the same.
+- Chaque `:Connect` renvoie une `RBXScriptConnection`. Détruire une Instance déconnecte les connexions à ses propres événements. Les connexions à des signaux qui durent (`RunService.Heartbeat`, `Players.PlayerAdded`, les événements d'un autre objet) restent actives jusqu'à ce que tu les déconnectes, avec tout ce que leurs closures capturent.
+- Range l'état par joueur dans des tables indexées par `Player`, et vide l'entrée dans `Players.PlayerRemoving`.
+- Regroupe les connexions pour tout nettoyer d'un seul appel. Les bibliothèques de la communauté (Trove, Janitor, Maid) font la même chose.
 
 ```lua
 local connections: { RBXScriptConnection } = {}
@@ -118,58 +120,58 @@ local function cleanup()
 end
 ```
 
-- Replace polling loops (`while true do task.wait() ... end`) with events: `GetPropertyChangedSignal`, `GetAttributeChangedSignal`, `CollectionService:GetInstanceAddedSignal(tag)`, `ChildAdded`.
-- Handle objects that already exist when you connect: loop over `Players:GetPlayers()` (or `CollectionService:GetTagged(tag)`) once, then connect to the "added" signal.
+- Remplace les boucles de surveillance (`while true do task.wait() ... end`) par des événements : `GetPropertyChangedSignal`, `GetAttributeChangedSignal`, `CollectionService:GetInstanceAddedSignal(tag)`, `ChildAdded`.
+- Traite aussi ce qui existe déjà au moment de la connexion : parcours une fois `Players:GetPlayers()` (ou `CollectionService:GetTagged(tag)`), puis connecte-toi au signal d'ajout.
 
-## 6. Yielding and errors
+## 6. Appels bloquants et erreurs
 
-- Anything ending in `Async`, plus `WaitForChild`, `task.wait` and `InvokeServer`, yields. Don't yield inside callbacks that forbid it: the `UpdateAsync` transform function, `table.sort` comparators and metamethods.
-- Wrap calls that can fail for reasons outside your code (DataStores, HTTP, MarketplaceService, Teleport, `ComputeAsync`) in `pcall`, and retry with backoff where it makes sense. Don't wrap ordinary logic in `pcall`: that hides real bugs.
-- `WaitForChild(name)` with no timeout warns "Infinite yield possible" after 5 seconds and waits forever. `WaitForChild(name, 10)` returns `nil` after 10 seconds. Handle that `nil`.
-- `error(msg, 2)` blames the caller. `assert(cond, msg)` is fine for programmer errors.
+- Tout ce qui finit par `Async`, ainsi que `WaitForChild`, `task.wait` et `InvokeServer`, bloque (yield). Ne bloque pas dans les callbacks qui l'interdisent : la fonction de transformation d'`UpdateAsync`, les comparateurs de `table.sort` et les métaméthodes.
+- Entoure de `pcall` les appels qui peuvent échouer pour des raisons extérieures à ton code (DataStores, HTTP, MarketplaceService, Teleport, `ComputeAsync`), et réessaie avec un délai croissant quand c'est pertinent. N'entoure pas la logique ordinaire de `pcall` : cela cache de vrais bugs.
+- `WaitForChild(name)` sans délai maximal affiche « Infinite yield possible » au bout de 5 secondes et attend pour toujours. `WaitForChild(name, 10)` renvoie `nil` au bout de 10 secondes : gère ce `nil`.
+- `error(msg, 2)` attribue l'erreur à l'appelant. `assert(cond, msg)` convient aux erreurs de programmation.
 
-### `.`, `FindFirstChild` or `WaitForChild`?
+### `.`, `FindFirstChild` ou `WaitForChild` ?
 
-- **Server**, object placed in Studio: `workspace.Map.Spawn` is fine, since it exists before scripts run.
-- **Client**, anything the server replicates (ReplicatedStorage contents, the character, PlayerGui children, Workspace): `WaitForChild`. Replication order isn't guaranteed.
-- **StreamingEnabled** (the default for new places): distant Workspace parts may never exist on the client. Don't `WaitForChild` them forever. Use tags with `CollectionService:GetInstanceAddedSignal`, or see `roblox-networking`.
-- When absence is a valid state, use `FindFirstChild` and check for `nil`.
+- **Serveur**, objet placé dans Studio : `workspace.Map.Spawn` suffit, puisqu'il existe avant le lancement des scripts.
+- **Client**, tout ce que le serveur réplique (contenu de ReplicatedStorage, le personnage, les enfants de PlayerGui, le Workspace) : `WaitForChild`. L'ordre de réplication n'est pas garanti.
+- **StreamingEnabled** (activé par défaut dans les nouveaux places) : les pièces éloignées du Workspace peuvent ne jamais exister sur le client. Ne les attends pas indéfiniment avec `WaitForChild`. Utilise des tags avec `CollectionService:GetInstanceAddedSignal`, ou vois `roblox-networking`.
+- Quand l'absence est un état normal, utilise `FindFirstChild` et teste `nil`.
 
-## 7. Tables and numbers
+## 7. Tables et nombres
 
-- Arrays are 1-based. `#t` is unreliable on arrays with holes. `table.remove` shifts elements, so iterate backwards when removing in a loop.
-- Mixed tables (array part and string keys together), non-string dictionary keys, and sparse arrays lose data when sent through remotes or saved to DataStores.
-- `table.freeze(config)` for constants. `table.clone(t)` makes a shallow copy.
-- Numbers are doubles: integers are exact up to 2^53, about 9e15. Check NaN with `x ~= x`.
+- Les tableaux commencent à 1. `#t` n'est pas fiable sur un tableau à trous. `table.remove` décale les éléments : parcours à l'envers quand tu supprimes dans une boucle.
+- Les tables mixtes (partie tableau et clés texte ensemble), les clés de dictionnaire non textuelles et les tableaux à trous perdent des données quand on les envoie par un remote ou qu'on les sauvegarde dans un DataStore.
+- `table.freeze(config)` pour les constantes. `table.clone(t)` fait une copie superficielle.
+- Les nombres sont des flottants double précision : les entiers sont exacts jusqu'à 2^53, environ 9e15. Teste NaN avec `x ~= x`.
 
-## 8. Performance
+## 8. Performances
 
-Profile first, with the MicroProfiler or the Script Profiler (see `roblox-studio-workflow`), then:
+Mesure d'abord, avec le MicroProfiler ou le Script Profiler (voir `roblox-studio-workflow`), puis :
 
-- Cache services and hot references in locals at the top of the script.
-- Pool frequently created and destroyed Instances such as projectiles and effects instead of `Instance.new` and `Destroy` every frame.
-- Use events instead of per-frame checks. Use spatial queries on a timer instead of thousands of `Touched` handlers.
-- For math-heavy pure-Luau code, native code generation (`--!native` at the top of the script, or `@native` on a function) can help. Measure it.
-- For CPU-heavy work that can run in parallel, use Parallel Luau: scripts under `Actor` instances with `task.desynchronize()` and `task.synchronize()`. Most Instance writes must happen in the synchronized phase.
-- Use the `buffer` library for compact binary data, for example network payloads.
+- Garde les services et les références très utilisées dans des variables locales en haut du script.
+- Recycle les Instances créées et détruites souvent (projectiles, effets) au lieu de faire `Instance.new` et `Destroy` à chaque image.
+- Utilise des événements plutôt que des vérifications à chaque image, et des requêtes spatiales périodiques plutôt que des milliers de handlers `Touched`.
+- Pour du code Luau pur gourmand en calcul, la génération de code natif (`--!native` en haut du script, ou `@native` sur une fonction) peut aider. Mesure le gain.
+- Pour du travail lourd parallélisable, utilise le Parallel Luau : des scripts sous des instances `Actor` avec `task.desynchronize()` et `task.synchronize()`. La plupart des écritures sur les Instances doivent se faire dans la phase synchronisée.
+- Utilise la bibliothèque `buffer` pour des données binaires compactes, par exemple des messages réseau.
 
-## 9. Reading common errors
+## 9. Lire les erreurs courantes
 
-| Error | Usual cause |
+| Erreur | Cause habituelle |
 |---|---|
-| `attempt to index nil with 'X'` | Object not loaded yet (use `WaitForChild`), character not spawned, wrong path, `FindFirstChild` returned `nil`, or `.` used instead of `:` |
-| `Infinite yield possible on 'A:WaitForChild("B")'` | Typo (names are case-sensitive), object only exists on the server (`ServerStorage`), or it was streamed out |
-| `X is not a valid member of Y` | Typo, wrong parent, or not replicated yet |
-| `attempt to perform arithmetic (add) on nil` | Data not initialized: leaderstats not created, or a missing default value |
-| `Script timeout: exhausted allowed execution time` | A loop with no yield |
-| `attempt to call a nil value (method 'Foo')` | Method name typo, or the module didn't return the table |
-| `Requested module experienced an error while loading` | The required module itself threw: read the error above this one |
-| A LocalScript silently does nothing | Wrong container (see section 1) |
+| `attempt to index nil with 'X'` | Objet pas encore chargé (utilise `WaitForChild`), personnage pas encore apparu, mauvais chemin, `FindFirstChild` a renvoyé `nil`, ou `.` utilisé au lieu de `:` |
+| `Infinite yield possible on 'A:WaitForChild("B")'` | Faute de frappe (les noms sont sensibles à la casse), objet qui n'existe que sur le serveur (`ServerStorage`), ou objet retiré par le streaming |
+| `X is not a valid member of Y` | Faute de frappe, mauvais parent, ou pas encore répliqué |
+| `attempt to perform arithmetic (add) on nil` | Données non initialisées : leaderstats pas créés, ou valeur par défaut manquante |
+| `Script timeout: exhausted allowed execution time` | Une boucle sans yield |
+| `attempt to call a nil value (method 'Foo')` | Faute dans le nom de la méthode, ou le module n'a pas renvoyé sa table |
+| `Requested module experienced an error while loading` | Le module requis a lui-même levé une erreur : lis l'erreur affichée juste avant |
+| Un LocalScript ne fait rien, sans erreur | Mauvais conteneur (voir section 1) |
 
-## 10. How to answer
+## 10. Comment répondre
 
-- Give complete, runnable scripts, not fragments, unless the user asked for a snippet. Name the script type and its location, for example "Script in ServerScriptService named `ShopServer`".
-- Indent with tabs (Studio's default). Name variables in `camelCase`, modules in `PascalCase`, and constants in `UPPER_SNAKE`.
-- List any Studio setting the code needs: API Services for DataStores, HTTP Requests for HttpService.
-- Never trust the client. If the code touches currency, damage, inventory or anything another player can see, move the decision to the server and follow `roblox-networking`.
-- If you are unsure an API still exists or kept its signature (Roblox deprecates often), say so and point the user to the Creator Docs page for it rather than inventing one.
+- Donne des scripts complets et exécutables, pas des fragments, sauf si l'utilisateur demande un extrait. Indique le type et l'emplacement du script, par exemple « Script dans ServerScriptService nommé `ShopServer` ».
+- Indente avec des tabulations (le réglage par défaut de Studio). Nomme les variables en `camelCase`, les modules en `PascalCase` et les constantes en `UPPER_SNAKE`. Les commentaires peuvent être dans la langue de l'utilisateur.
+- Signale tout réglage de Studio dont le code a besoin : API Services pour les DataStores, HTTP Requests pour HttpService.
+- Ne fais jamais confiance au client. Si le code touche à la monnaie, aux dégâts, à l'inventaire ou à quoi que ce soit que d'autres joueurs voient, déplace la décision côté serveur et suis `roblox-networking`.
+- Si tu n'es pas sûr qu'une API existe encore ou ait gardé sa signature (Roblox déprécie souvent), dis-le et renvoie l'utilisateur à la page correspondante de la Creator Documentation plutôt que d'en inventer une.

@@ -1,62 +1,62 @@
 ---
 name: roblox-simulator-economy
-description: "Design, balance and implement the economy of Roblox simulator, clicker, idle and tycoon games. Covers the core loop, currencies and multipliers, upgrade cost curves, rebirths, pets and eggs with weighted odds, number formatting and huge numbers, a server-authoritative grant and spend module, click rate limiting, game passes, developer products and a safe ProcessReceipt, paid random item policy (PolicyService), offline earnings, daily rewards, boosts, trading safety, leaderboards, AnalyticsService economy events, and a pacing simulator script for balancing. Use this skill whenever the user makes a simulator or tycoon, asks about upgrade prices, rebirth formulas, egg odds, pet multipliers, currency inflation, \"my game is too grindy\" or \"too fast\", monetizing with game passes or developer products, or implementing purchases, even if they never say \"economy\"."
+description: "Concevoir, équilibrer et implémenter l'économie des jeux Roblox de type simulateur, clicker, idle et tycoon. Couvre la boucle de jeu, monnaies et multiplicateurs, courbes de coût des améliorations, rebirths, pets et œufs avec probabilités pondérées, formatage des nombres et très grands nombres, un module serveur de gain et de dépense, la limitation des clics, game passes, produits développeur et un ProcessReceipt sûr, les règles sur les objets aléatoires payants (PolicyService), gains hors ligne, récompenses quotidiennes, boosts, échanges sécurisés, classements, événements économiques AnalyticsService, et un script de simulation du rythme. Utilise cette skill dès que l'utilisateur crée un simulateur ou un tycoon, parle de prix d'amélioration, formules de rebirth, probabilités d'œufs, multiplicateurs de pets, inflation, « mon jeu est trop lent » ou « trop rapide », de monétisation avec game passes ou produits développeur, ou implémente des achats, même sans dire « économie »."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, game-design, economy, monetization, simulator, gamedev]
 ---
 
-# Roblox Simulator Economy
+# Économie de simulateur Roblox
 
-Goal: a progression loop that feels rewarding minute to minute and lasts for weeks, implemented so that no exploit, crash or double purchase can mint or delete currency.
+Objectif : une boucle de progression gratifiante minute après minute et qui tient des semaines, implémentée de façon qu'aucun exploit, plantage ou double achat ne puisse créer ou effacer de la monnaie.
 
-Builds on `roblox-datastores` (the `PlayerData` module, whose `save` returns `true` on success) and `roblox-networking` (validated remotes).
+S'appuie sur `roblox-datastores` (le module `PlayerData`, dont `save` renvoie `true` en cas de succès) et sur `roblox-networking` (remotes validés).
 
-## 1. The loop
+## 1. La boucle
 
-1. **Action**: click, swing a tool, collect orbs, hatch.
-2. **Currency** from that action.
-3. **Spend** on multipliers: tools, backpack capacity, pets, zones (new areas with richer resources).
-4. **Rebirth**: reset currency and upgrades for a permanent multiplier, which makes the next loop faster.
-5. Repeat, with new zones and pet tiers keeping it fresh.
+1. **Action** : cliquer, frapper avec un outil, ramasser des orbes, faire éclore.
+2. **Monnaie** gagnée grâce à cette action.
+3. **Dépense** en multiplicateurs : outils, capacité du sac, pets, zones (de nouveaux lieux aux ressources plus riches).
+4. **Rebirth** : remise à zéro de la monnaie et des améliorations contre un multiplicateur permanent, qui accélère la boucle suivante.
+5. On recommence, avec de nouvelles zones et de nouveaux paliers de pets pour garder de la fraîcheur.
 
-Each layer multiplies the one below it. That's why numbers grow exponentially, and why costs must grow exponentially too.
+Chaque couche multiplie celle du dessous. C'est pourquoi les nombres croissent de façon exponentielle, et pourquoi les coûts doivent croître de façon exponentielle eux aussi.
 
-Put every balance number in one shared config ModuleScript (`ReplicatedStorage/Shared/EconomyConfig`), so the UI shows exactly what the server charges. The server still decides everything: clients only read the config for display.
+Mets tous les chiffres d'équilibrage dans un seul ModuleScript de configuration partagé (`ReplicatedStorage/Shared/EconomyConfig`), pour que l'interface affiche exactement ce que le serveur facture. Le serveur décide toujours de tout : les clients ne lisent la config que pour l'affichage.
 
-## 2. Formulas
+## 2. Formules
 
-| Thing | Formula | Typical values |
+| Élément | Formule | Valeurs typiques |
 |---|---|---|
-| Upgrade cost at level n | `base × growth^n` | growth 1.07 to 1.25. Higher means hitting walls sooner |
-| Cost of buying k levels from n | `base × growth^n × (growth^k − 1) / (growth − 1)` | Powers "Buy ×10" and "Buy max" |
-| Max affordable levels | `floor(log(money × (growth − 1) / (base × growth^n) + 1) / log(growth))` | |
-| Income per action | `base × Π over categories (1 + Σ bonuses in that category) × rebirth mult × pass mult` | Add within a category, multiply across categories, or the numbers explode |
-| Rebirth requirement | `baseReq × reqGrowth^rebirths` | reqGrowth 2 to 5 |
-| Rebirth reward | `1 + bonus × rebirths` (linear), or a slow power | Exponential requirement against a sub-exponential reward is what stretches pacing |
+| Coût de l'amélioration au niveau n | `base × croissance^n` | croissance de 1,07 à 1,25. Plus elle est haute, plus vite on bute sur des murs |
+| Coût de k niveaux à partir de n | `base × croissance^n × (croissance^k − 1) / (croissance − 1)` | Sert pour « Acheter ×10 » et « Acheter le max » |
+| Nombre maximal de niveaux abordables | `floor(log(argent × (croissance − 1) / (base × croissance^n) + 1) / log(croissance))` | |
+| Gain par action | `base × Π sur les catégories (1 + Σ des bonus de la catégorie) × mult. de rebirth × mult. de pass` | Additionne dans une catégorie, multiplie entre catégories, sinon les nombres explosent |
+| Seuil de rebirth | `seuilDeBase × croissanceSeuil^rebirths` | croissanceSeuil de 2 à 5 |
+| Récompense de rebirth | `1 + bonus × rebirths` (linéaire), ou une puissance lente | Un seuil exponentiel face à une récompense sous-exponentielle, c'est ce qui allonge la progression |
 
-### Pacing targets (starting points to tune)
+### Objectifs de rythme (points de départ à ajuster)
 
-- First purchase within about 10 s of joining. First minute: several purchases.
-- Median gap between purchases of 10 to 60 s in the first session, rising slowly afterwards.
-- First rebirth roughly 10 to 30 min into the first session.
-- A new zone or pet tier every session or two.
+- Premier achat dans les 10 premières secondes environ. Première minute : plusieurs achats.
+- Écart médian entre deux achats de 10 à 60 s lors de la première session, qui augmente lentement ensuite.
+- Premier rebirth vers 10 à 30 min dans la première session.
+- Une nouvelle zone ou un nouveau palier de pets toutes les une ou deux sessions.
 
-Don't guess whether a curve hits these targets. Simulate it with the bundled script, which runs a greedy player second by second and prints milestones and the median wait between purchases per time window:
+Ne devine pas si une courbe atteint ces objectifs. Simule-la avec le script fourni : il fait jouer un joueur « glouton » seconde par seconde et affiche les jalons, puis l'écart médian entre achats pour chaque période (colonne « écart méd. ») :
 
 ```bash
-python scripts/simulate_pacing.py --example > economy.json   # edit the numbers
+python scripts/simulate_pacing.py --example > economy.json   # modifie les chiffres
 python scripts/simulate_pacing.py economy.json
 ```
 
-Long stretches with a large median gap mean grind walls (lower `growth`, or add a sink-free bonus). Many purchases with a gap of 0 s for long periods means it's too fast (raise `growth` or `base_cost`). Offer to run it whenever the user asks for balancing help.
+De longues périodes avec un grand écart médian signalent des murs de grind (baisse `growth`, ou ajoute un bonus qui ne coûte rien). Beaucoup d'achats avec un écart de 0 s pendant longtemps signalent une progression trop rapide (augmente `growth` ou `base_cost`). Les clés du fichier JSON restent en anglais. Propose de lancer le script chaque fois que l'utilisateur demande de l'aide pour équilibrer.
 
-## 3. Big numbers and display
+## 3. Très grands nombres et affichage
 
-- Luau numbers are doubles: about 1.8e308 maximum, and integers are exact only up to 2^53 (about 9e15). Beyond that, small additions vanish (`1e17 + 1 == 1e17`). That's fine for display-scale currencies. For economies past 1e308, use a mantissa and exponent representation (a "BigNum" module) everywhere, including in saves.
-- Abbreviate for display:
+- Les nombres Luau sont des flottants double précision : environ 1,8e308 au maximum, et les entiers ne sont exacts que jusqu'à 2^53 (environ 9e15). Au-delà, les petites additions disparaissent (`1e17 + 1 == 1e17`). C'est acceptable pour des monnaies d'affichage. Pour des économies qui dépassent 1e308, utilise une représentation mantisse et exposant (un module « BigNum ») partout, y compris dans les sauvegardes.
+- Abrège pour l'affichage :
 
 ```lua
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
@@ -66,22 +66,22 @@ local function abbreviate(n: number): string
 		return tostring(math.floor(n))
 	end
 	local tier = math.min(math.floor(math.log10(n) / 3), #SUFFIXES - 1)
-	local scaled = math.floor(n / 10 ^ (tier * 3) * 100) / 100 -- truncate, so 999.999K never shows "1000K"
+	local scaled = math.floor(n / 10 ^ (tier * 3) * 100) / 100 -- tronqué, pour que 999,999K n'affiche jamais « 1000K »
 	local text = string.format("%.2f", scaled):gsub("%.?0+$", "")
 	return text .. SUFFIXES[tier + 1]
 end
 ```
 
-- `OrderedDataStore` only takes integers. For a "richest players" leaderboard with huge values, store an order-preserving encoding: `math.floor(math.log10(math.max(value, 1)) * 1e13)`, and decode with `10 ^ (encoded / 1e13)`.
+- `OrderedDataStore` n'accepte que des entiers. Pour un classement des « joueurs les plus riches » avec de très grandes valeurs, stocke un encodage qui préserve l'ordre : `math.floor(math.log10(math.max(value, 1)) * 1e13)`, et décode avec `10 ^ (encoded / 1e13)`.
 
-## 4. Server-authoritative currency
+## 4. Une monnaie sous l'autorité du serveur
 
-Every coin enters or leaves through two server functions. Centralizing this makes dupes hard, and gives analytics and debugging one place to look.
+Chaque pièce entre ou sort par deux fonctions serveur. Centraliser rend les duplications difficiles, et donne un seul endroit à regarder pour les analytics et le débogage.
 
 ```lua
 -- ServerScriptService/Services/Economy (ModuleScript)
 local AnalyticsService = game:GetService("AnalyticsService")
-local PlayerData = require(script.Parent.PlayerData) -- the roblox-datastores module
+local PlayerData = require(script.Parent.PlayerData) -- le module de roblox-datastores
 
 local Economy = {}
 
@@ -90,7 +90,7 @@ local function valid(amount: number): boolean
 end
 
 local function sync(player: Player, data)
-	player:SetAttribute("Coins", data.coins) -- clients render from this attribute
+	player:SetAttribute("Coins", data.coins) -- les clients affichent cet attribut
 end
 
 local function log(player: Player, flow: Enum.AnalyticsEconomyFlowType, amount: number, balance: number, transactionType: string?, sku: string?)
@@ -99,8 +99,8 @@ local function log(player: Player, flow: Enum.AnalyticsEconomyFlowType, amount: 
 	end
 end
 
--- transactionType: e.g. Enum.AnalyticsEconomyTransactionType.Gameplay.Name. Pass nil for
--- very frequent grants (every click) and log a periodic summary instead.
+-- transactionType : par exemple Enum.AnalyticsEconomyTransactionType.Gameplay.Name. Passe nil
+-- pour les gains très fréquents (chaque clic) et journalise plutôt un résumé périodique.
 function Economy.grant(player: Player, amount: number, transactionType: string?): boolean
 	local data = PlayerData.get(player)
 	if not data or not valid(amount) then
@@ -126,10 +126,10 @@ end
 return Economy
 ```
 
-- The built-in player list shows a `Folder` named `leaderstats` under the Player (`IntValue`, `NumberValue` or `StringValue` children). For huge numbers, use a `StringValue` holding `abbreviate(coins)`.
-- Purchases from the in-game shop: the client fires `RequestPurchase("ToolUpgrade")`. The server looks up the price from config and the player's current level, calls `trySpend`, then increments the level. The client never sends a price.
+- La liste des joueurs intégrée affiche un `Folder` nommé `leaderstats` sous le Player (enfants `IntValue`, `NumberValue` ou `StringValue`). Pour les très grands nombres, utilise une `StringValue` contenant `abbreviate(coins)`.
+- Achats dans la boutique du jeu : le client déclenche `RequestPurchase("ToolUpgrade")`. Le serveur lit le prix dans la config et le niveau actuel du joueur, appelle `trySpend`, puis augmente le niveau. Le client n'envoie jamais de prix.
 
-### Clicks
+### Les clics
 
 ```lua
 -- ServerScriptService/ClickServer (Script)
@@ -138,7 +138,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Economy = require(game.ServerScriptService.Services.Economy)
 
 local clickRemote = ReplicatedStorage.Remotes.Click :: RemoteEvent
-local MAX_COUNTED_CLICKS_PER_SECOND = 12 -- above human speed, so auto-clickers gain little
+local MAX_COUNTED_CLICKS_PER_SECOND = 12 -- au-dessus de la vitesse humaine : les auto-clickers gagnent peu
 local windows: { [Player]: { start: number, count: number } } = {}
 
 clickRemote.OnServerEvent:Connect(function(player)
@@ -152,18 +152,18 @@ clickRemote.OnServerEvent:Connect(function(player)
 		return
 	end
 	w.count += 1
-	Economy.grant(player, Economy.clickValue(player)) -- clickValue computes the formula in section 2 from server data
+	Economy.grant(player, Economy.clickValue(player)) -- clickValue applique la formule de la section 2 aux données serveur
 end)
 Players.PlayerRemoving:Connect(function(player)
 	windows[player] = nil
 end)
 ```
 
-If the game sells an auto-clicker pass, run it on the server (a loop granting for pass owners) instead of trusting client-fired clicks.
+Si le jeu vend un pass d'auto-clic, exécute-le côté serveur (une boucle qui accorde les gains aux possesseurs du pass) au lieu de faire confiance aux clics envoyés par le client.
 
-World pickups (orbs, coins): the server spawns them, and when a client claims one, the server checks that it still exists and that the character is within a few studs of it before granting.
+Objets à ramasser dans le monde (orbes, pièces) : le serveur les fait apparaître, et quand un client en réclame un, le serveur vérifie qu'il existe encore et que le personnage est à quelques studs avant d'accorder le gain.
 
-## 5. Pets and eggs
+## 5. Pets et œufs
 
 ```lua
 local rng = Random.new()
@@ -185,22 +185,22 @@ local function rollEgg(odds): string
 end
 ```
 
-- Roll on the server only. Show every egg's odds in the UI, computed as `weight / total`.
-- Store each pet as a record with a unique ID (`HttpService:GenerateGUID(false)`), for example `{ id = guid, kind = "Dragon", level = 1 }`, so pets can be equipped, traded and deleted unambiguously.
-- Equipped pet bonuses are one multiplier category: sum them, then multiply into income. Cap equip slots, and sell more as a pass.
-- Optional pity: guarantee a rare after N hatches without one, tracked in player data.
-- **Paid random items** (eggs bought with Robux, directly or through a currency only purchasable with Robux) must show odds before purchase, and some players can't legally buy them. Check `PolicyService:GetPolicyInfoForPlayerAsync(player)`. If `ArePaidRandomItemsRestricted` is true, or the call fails, hide or disable those purchases for that player. `IsPaidItemTradingAllowed` gates trading items bought with Robux. Tell the user to re-check the current Roblox policies, since these rules change.
+- Tire au sort uniquement côté serveur. Affiche les probabilités de chaque œuf dans l'interface, calculées comme `weight / total`.
+- Stocke chaque pet comme un enregistrement avec un identifiant unique (`HttpService:GenerateGUID(false)`), par exemple `{ id = guid, kind = "Dragon", level = 1 }`, pour pouvoir équiper, échanger et supprimer les pets sans ambiguïté.
+- Les bonus des pets équipés forment une catégorie de multiplicateur : additionne-les, puis multiplie-les dans le revenu. Limite les emplacements d'équipement, et vends-en davantage via un pass.
+- Système de pitié facultatif : garantis un objet rare après N éclosions sans en obtenir, avec un compteur dans les données du joueur.
+- **Objets aléatoires payants** (œufs achetés en Robux, directement ou via une monnaie qu'on ne peut obtenir qu'en Robux) : les probabilités doivent être affichées avant l'achat, et certains joueurs n'ont pas légalement le droit de les acheter. Vérifie `PolicyService:GetPolicyInfoForPlayerAsync(player)`. Si `ArePaidRandomItemsRestricted` vaut true, ou si l'appel échoue, masque ou désactive ces achats pour ce joueur. `IsPaidItemTradingAllowed` conditionne l'échange d'objets achetés en Robux. Dis à l'utilisateur de revérifier les règles actuelles de Roblox, car elles évoluent.
 
-## 6. Robux monetization
+## 6. Monétisation en Robux
 
-### Game passes (one-time, permanent: 2x coins, auto-click, extra pet slots)
+### Game passes (achat unique et permanent : pièces ×2, auto-clic, emplacements de pets supplémentaires)
 
-- On join, check `MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)` inside `pcall`, and cache the result per player. Don't cache failures; retry later.
-- Prompt with `PromptGamePassPurchase(player, passId)`. On `PromptGamePassPurchaseFinished(player, passId, purchased)`, set the cache to `true` so the perk applies immediately.
+- À l'arrivée du joueur, vérifie `MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)` dans un `pcall`, et garde le résultat en cache par joueur. Ne mets pas les échecs en cache : réessaie plus tard.
+- Propose l'achat avec `PromptGamePassPurchase(player, passId)`. Sur `PromptGamePassPurchaseFinished(player, passId, purchased)`, passe le cache à `true` pour que l'avantage s'applique immédiatement.
 
-### Developer products (consumable: currency packs, boosts, eggs)
+### Produits développeur (consommables : packs de monnaie, boosts, œufs)
 
-Only one `ProcessReceipt` callback can exist per server: set it in exactly one script. Roblox keeps re-sending a receipt until you return `PurchaseGranted`, so the handler must be **idempotent** (never grant twice) and must only confirm **after the grant is saved**.
+Il ne peut exister qu'un seul callback `ProcessReceipt` par serveur : définis-le dans un seul script. Roblox renvoie un reçu tant que tu ne réponds pas `PurchaseGranted`, donc le handler doit être **idempotent** (ne jamais accorder deux fois) et ne confirmer **qu'une fois l'achat sauvegardé**.
 
 ```lua
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -208,7 +208,7 @@ local Players = game:GetService("Players")
 local PlayerData = require(game.ServerScriptService.Services.PlayerData)
 
 local PRODUCTS: { [number]: (Player, any) -> () } = {
-	[123456789] = function(_player, data) data.coins += 10_000 end, -- replace with your real product IDs
+	[123456789] = function(_player, data) data.coins += 10_000 end, -- remplace par tes vrais ID de produits
 	[987654321] = function(_player, data) data.boostExpiresAt = math.max(data.boostExpiresAt or 0, os.time()) + 15 * 60 end,
 }
 
@@ -216,13 +216,13 @@ MarketplaceService.ProcessReceipt = function(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	local data = player and PlayerData.get(player)
 	if not data then
-		return Enum.ProductPurchaseDecision.NotProcessedYet -- retried when they're back and loaded
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- réessayé quand il sera revenu et chargé
 	end
 
 	if not data.purchaseIds[receipt.PurchaseId] then
 		local grant = PRODUCTS[receipt.ProductId]
 		if not grant then
-			warn("Unknown product", receipt.ProductId)
+			warn("Produit inconnu", receipt.ProductId)
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		grant(player, data)
@@ -230,8 +230,8 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		player:SetAttribute("Coins", data.coins)
 	end
 
-	-- Persist before confirming. If this save fails, Roblox retries the receipt, and the
-	-- purchaseIds check above stops a second grant.
+	-- Sauvegarder avant de confirmer. Si la sauvegarde échoue, Roblox renvoie le reçu,
+	-- et la vérification de purchaseIds ci-dessus empêche un second gain.
 	if PlayerData.save(player) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
@@ -239,38 +239,38 @@ MarketplaceService.ProcessReceipt = function(receipt)
 end
 ```
 
-- Trim `purchaseIds` to the most recent ~100 entries during saves, so player data doesn't grow forever.
-- Studio test purchases are free and still exercise this code, so test every product before release.
-- Other income: Premium Payouts (engagement time from Premium subscribers, with no code needed; optional Premium-only perks via `player.MembershipType`), private servers, and subscriptions where the experience is eligible.
-- Keep it fair: show what a purchase gives before the prompt, avoid fake scarcity, and avoid pay-to-win in head-to-head PvP. It's better for retention and keeps the game within Roblox's rules.
+- Limite `purchaseIds` aux ~100 entrées les plus récentes lors des sauvegardes, pour que les données du joueur ne grossissent pas indéfiniment.
+- Dans Studio, les achats de test sont gratuits et exécutent quand même ce code : teste chaque produit avant la sortie.
+- Autres revenus : les Premium Payouts (temps de jeu des abonnés Premium, sans code à écrire ; avantages réservés aux Premium via `player.MembershipType` en option), les serveurs privés, et les abonnements si l'expérience y est éligible.
+- Reste honnête : montre ce que donne un achat avant de le proposer, évite la fausse rareté et le pay-to-win en PvP direct. C'est meilleur pour la rétention et cela garde le jeu dans les règles de Roblox.
 
-## 7. Time-based rewards (always on server time)
+## 7. Récompenses liées au temps (toujours à l'heure du serveur)
 
-- **Offline earnings** on join: `elapsed = math.clamp(os.time() - data.lastSeen, 0, OFFLINE_CAP_SECONDS)`, then grant `elapsed × passiveIncome × OFFLINE_RATE` (for example a 50% rate, capped at 8 h). Update `data.lastSeen` on every save.
-- **Daily reward or streak**: `local today = os.time() // 86400` (the UTC day). Claimable if `data.lastClaimDay < today`. The streak continues if `data.lastClaimDay == today - 1`, otherwise it resets to 1.
-- **Boosts**: store an expiry timestamp (`boostExpiresAt`). It's active while `os.time() < boostExpiresAt`. A timestamp keeps counting down while the player is offline. If boosts should only tick while playing, store `boostSecondsLeft` and decrement it on the server instead, and say which behavior the game has.
-- Never accept times or durations from the client.
+- **Gains hors ligne** à l'arrivée : `elapsed = math.clamp(os.time() - data.lastSeen, 0, OFFLINE_CAP_SECONDS)`, puis accorde `elapsed × passiveIncome × OFFLINE_RATE` (par exemple un taux de 50 %, plafonné à 8 h). Mets à jour `data.lastSeen` à chaque sauvegarde.
+- **Récompense quotidienne ou série** : `local today = os.time() // 86400` (le jour UTC). Réclamable si `data.lastClaimDay < today`. La série continue si `data.lastClaimDay == today - 1`, sinon elle repart à 1.
+- **Boosts** : stocke un horodatage d'expiration (`boostExpiresAt`). Le boost est actif tant que `os.time() < boostExpiresAt`. Un horodatage continue de s'écouler quand le joueur est hors ligne. Si les boosts ne doivent s'écouler qu'en jeu, stocke plutôt `boostSecondsLeft` et décrémente-le côté serveur, et précise quel comportement le jeu applique.
+- N'accepte jamais d'heures ou de durées venant du client.
 
-## 8. Sinks and inflation
+## 8. Puits de monnaie et inflation
 
-Currency inflates as fast as multipliers grow, so sinks have to scale with it: exponentially priced upgrades, eggs priced per zone tier, rebirth resets (the biggest sink), consumable boosts, and taxes on trades. If late-game players sit on currency with nothing to buy, add a new sink tier, not a bigger number on the same one.
+La monnaie gonfle aussi vite que les multiplicateurs, donc les puits (ce qui retire de la monnaie) doivent suivre : améliorations à prix exponentiel, œufs dont le prix dépend du palier de la zone, remises à zéro des rebirths (le plus gros puits), boosts consommables et taxes sur les échanges. Si les joueurs avancés accumulent de la monnaie sans rien à acheter, ajoute un nouveau palier de puits, pas un nombre plus grand sur le même.
 
-## 9. Trading safely
+## 9. Des échanges sécurisés
 
-- Use a server-mediated trade session: both players add items, and **any** change clears both confirmations. Run a short countdown after both confirm.
-- At execution, re-validate on the server that both players still own every item, then swap both sides in one uninterrupted step (no yields between removing and adding), then save both players.
-- Use session-locked data (ProfileStore or the lock in `roblox-datastores`), or an item can be duplicated by rejoining during a save.
-- Log every trade (player IDs, item IDs, time) so dupes can be investigated. Don't allow cross-server trading unless you're ready for a much harder consistency problem.
-- Check `IsPaidItemTradingAllowed` for items bought with Robux (section 5).
+- Utilise une session d'échange gérée par le serveur : les deux joueurs ajoutent des objets, et **toute** modification annule les deux confirmations. Lance un court compte à rebours une fois que les deux ont confirmé.
+- Au moment de l'exécution, revérifie côté serveur que les deux joueurs possèdent toujours chaque objet, puis échange les deux côtés en une seule étape ininterrompue (aucun yield entre le retrait et l'ajout), puis sauvegarde les deux joueurs.
+- Utilise des données avec verrou de session (ProfileStore ou le verrou de `roblox-datastores`), sinon un objet peut être dupliqué en se reconnectant pendant une sauvegarde.
+- Journalise chaque échange (ID des joueurs, ID des objets, heure) pour pouvoir enquêter sur les duplications. N'autorise pas les échanges entre serveurs, sauf si tu es prêt à affronter un problème de cohérence bien plus difficile.
+- Vérifie `IsPaidItemTradingAllowed` pour les objets achetés en Robux (section 5).
 
 ## 10. Analytics
 
-- `AnalyticsService:LogEconomyEvent`: log sources and sinks with a transaction type (for example `Enum.AnalyticsEconomyTransactionType.Shop.Name`) and an item SKU. It feeds the Economy dashboard in Creator Hub. Log aggregated summaries instead of one event per click.
-- Use `LogOnboardingFunnelStepEvent` for the first-session funnel (joined, first click, first upgrade, first egg, first rebirth) and `LogFunnelStepEvent` for shop funnels. Exact signatures are in the Creator Docs.
-- Compare the funnel with the simulator's predicted milestone times. A big gap usually means a UX problem, not a balance problem.
+- `AnalyticsService:LogEconomyEvent` : journalise les entrées et sorties de monnaie avec un type de transaction (par exemple `Enum.AnalyticsEconomyTransactionType.Shop.Name`) et un SKU d'objet. Cela alimente le tableau de bord Economy du Creator Hub. Journalise des résumés agrégés plutôt qu'un événement par clic.
+- Utilise `LogOnboardingFunnelStepEvent` pour l'entonnoir de la première session (arrivée, premier clic, première amélioration, premier œuf, premier rebirth) et `LogFunnelStepEvent` pour les entonnoirs de boutique. Les signatures exactes sont dans la Creator Documentation.
+- Compare l'entonnoir avec les temps de jalons prévus par le simulateur. Un gros écart signale en général un problème d'ergonomie, pas d'équilibrage.
 
-## 11. How to answer
+## 11. Comment répondre
 
-- Design questions: give formulas with concrete starting numbers, and offer to run `scripts/simulate_pacing.py` on them.
-- Implementation questions: route every currency change through `Economy.grant` and `Economy.trySpend` on the server, and every Robux grant through an idempotent `ProcessReceipt` that saves before confirming.
-- Mention the policy points (odds disclosure, PolicyService checks, text filtering for pet names) whenever the feature touches paid random items, trading or player-entered text.
+- Questions de design : donne des formules avec des chiffres de départ concrets, et propose de les passer dans `scripts/simulate_pacing.py`.
+- Questions d'implémentation : fais passer chaque changement de monnaie par `Economy.grant` et `Economy.trySpend` côté serveur, et chaque gain en Robux par un `ProcessReceipt` idempotent qui sauvegarde avant de confirmer.
+- Mentionne les règles (affichage des probabilités, vérifications PolicyService, filtrage du texte pour les noms de pets) dès qu'une fonctionnalité touche aux objets aléatoires payants, aux échanges ou au texte saisi par les joueurs.

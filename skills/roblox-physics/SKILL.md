@@ -1,90 +1,92 @@
 ---
 name: roblox-physics
-description: "Work with the Roblox physics engine. Covers part properties (Anchored, CanCollide, CanTouch, CanQuery, Massless, CustomPhysicalProperties), assemblies and velocities, ApplyImpulse, mover constraints (LinearVelocity, AlignPosition, AlignOrientation, VectorForce) instead of deprecated BodyMovers, mechanical constraints (hinges, motors, springs, ropes, welds), collision groups, network ownership, raycasts, shapecasts and spatial queries, Touched pitfalls, CFrame math, moving platforms, vehicles, projectiles, units and gravity, and physics performance. Use this skill whenever the user builds anything that moves, collides, falls, launches, spins or gets detected in a Roblox game: launch pads, conveyors, doors, elevators, cars, boats, guns, grenades, ragdolls or hitboxes, or reports parts flinging, jittering, falling through the floor, stuttering NPCs or unreliable Touched events."
+description: "Travailler avec le moteur physique de Roblox. Couvre les propriétés des pièces (Anchored, CanCollide, CanTouch, CanQuery, Massless, CustomPhysicalProperties), les assemblages et vitesses, ApplyImpulse, les contraintes de mouvement (LinearVelocity, AlignPosition, AlignOrientation, VectorForce) à la place des BodyMovers dépréciés, les contraintes mécaniques (charnières, moteurs, ressorts, cordes, soudures), les groupes de collision, la propriété réseau, les raycasts, shapecasts et requêtes spatiales, les pièges de Touched, CFrame, plateformes mobiles, véhicules, projectiles, gravité et performances. Utilise cette skill dès que l'utilisateur crée quelque chose qui bouge, entre en collision, tombe, est propulsé, tourne ou doit être détecté dans un jeu Roblox (trampolines, tapis roulants, portes, ascenseurs, voitures, bateaux, armes, grenades, ragdolls, hitboxes), ou signale des pièces éjectées, qui tremblent, qui traversent le sol, des PNJ saccadés ou des événements Touched peu fiables."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.1.0"
+    version: "0.2.0"
     tags: [roblox, luau, physics, constraints, raycast, gamedev]
 ---
 
-# Roblox Physics
+# Physique Roblox
 
-Goal: physical behavior that is stable, cheap, looks smooth to every player, and can't be abused by the client that simulates it.
+Objectif : un comportement physique stable, peu coûteux, fluide pour tous les joueurs, et impossible à détourner par le client qui le simule.
 
-## 1. Part properties that matter
+Les noms de menus et réglages de Studio sont donnés tels qu'ils apparaissent dans l'interface en anglais.
 
-| Property | Effect |
+## 1. Les propriétés de pièce qui comptent
+
+| Propriété | Effet |
 |---|---|
-| `Anchored` | Not simulated: fixed in place, can only be moved by setting `CFrame`/`Position`. Anchor everything static (maps, decorations) because it's much cheaper |
-| `CanCollide` | Solid or not. Raycasts and `Touched` still see it unless their own properties say otherwise |
-| `CanTouch` | Whether it fires `Touched` and `TouchEnded`. Turn it off on decorations |
-| `CanQuery` | Whether raycasts and spatial queries see it (only settable to false when `CanCollide` is false) |
-| `Massless` | Adds no mass when welded to a heavier assembly: use for accessories and tools |
-| `CustomPhysicalProperties` | `PhysicalProperties.new(density, friction, elasticity, frictionWeight, elasticityWeight)` |
-| `CollisionGroup` | String name of the part's collision group (section 5) |
+| `Anchored` | Non simulée : fixe, ne bouge qu'en modifiant `CFrame`/`Position`. Ancre tout ce qui est statique (cartes, décor), c'est beaucoup moins coûteux |
+| `CanCollide` | Solide ou non. Les raycasts et `Touched` la voient quand même, sauf si leurs propres propriétés disent le contraire |
+| `CanTouch` | Déclenche ou non `Touched` et `TouchEnded`. Désactive-la sur le décor |
+| `CanQuery` | Visible ou non par les raycasts et requêtes spatiales (ne peut passer à false que si `CanCollide` vaut false) |
+| `Massless` | N'ajoute pas de masse quand elle est soudée à un assemblage plus lourd : pour les accessoires et les outils |
+| `CustomPhysicalProperties` | `PhysicalProperties.new(densité, friction, élasticité, poidsFriction, poidsÉlasticité)` |
+| `CollisionGroup` | Nom du groupe de collision de la pièce (section 5) |
 
-Units: lengths are studs. Mass is density × volume. The default `Workspace.Gravity` of 196.2 studs/s² is deliberately "arcade" floaty-fast. With Roblox's conversion of 1 stud = 0.28 m, real-world gravity is about 35 studs/s². To cancel gravity on an assembly, apply an upward force of `assembly mass × workspace.Gravity`.
+Unités : les longueurs sont en studs. La masse vaut densité × volume. La `Workspace.Gravity` par défaut, 196,2 studs/s², est volontairement « arcade », rapide et aérienne. Avec la conversion de Roblox, 1 stud = 0,28 m, la gravité réelle correspond à environ 35 studs/s². Pour annuler la gravité d'un assemblage, applique une force vers le haut de `masse de l'assemblage × workspace.Gravity`.
 
-## 2. Assemblies and moving things
+## 2. Assemblages et mouvement
 
-- Parts joined by welds or rigid joints form an **assembly**, which is simulated as one rigid body. Read and set `AssemblyLinearVelocity` and `AssemblyAngularVelocity` on any part of it. `AssemblyMass` and `AssemblyRootPart` describe it.
-- One-off pushes: `part:ApplyImpulse(direction * strength)` and `part:ApplyAngularImpulse(v)`. These must run on the machine that **owns** the assembly (section 6). Calling them on the server for a player's character does nothing useful, because the client simulates the character.
-- Moving a whole model: `model:PivotTo(cframe)`. Use `WeldConstraint`s (or `RigidConstraint`) so one root moves everything.
+- Des pièces reliées par des soudures ou des joints rigides forment un **assemblage**, simulé comme un seul corps rigide. Lis et modifie `AssemblyLinearVelocity` et `AssemblyAngularVelocity` sur n'importe quelle pièce de l'assemblage. `AssemblyMass` et `AssemblyRootPart` le décrivent.
+- Poussées ponctuelles : `part:ApplyImpulse(direction * force)` et `part:ApplyAngularImpulse(v)`. Elles doivent s'exécuter sur la machine **propriétaire** de l'assemblage (section 6). Les appeler côté serveur sur le personnage d'un joueur ne sert à rien, car c'est le client qui simule le personnage.
+- Déplacer un modèle entier : `model:PivotTo(cframe)`. Utilise des `WeldConstraint` (ou `RigidConstraint`) pour qu'une seule racine entraîne tout.
 
-### Mover constraints
+### Contraintes de mouvement
 
-The legacy `BodyVelocity`, `BodyPosition`, `BodyGyro` and `BodyForce` are deprecated. Use the constraint versions, which take an `Attachment`:
+Les anciens `BodyVelocity`, `BodyPosition`, `BodyGyro` et `BodyForce` sont dépréciés. Utilise les versions sous forme de contraintes, qui prennent un `Attachment` :
 
-| Want | Constraint | Key properties |
+| Besoin | Contrainte | Propriétés clés |
 |---|---|---|
-| Hold a velocity | `LinearVelocity` | `VectorVelocity`, `MaxForce`, `RelativeTo`, `VelocityConstraintMode` (Vector, Line or Plane) |
-| Hold a spin rate | `AngularVelocity` | `AngularVelocity`, `MaxTorque` |
-| Move toward a point | `AlignPosition` | `Mode = OneAttachment` with `Position`, `Responsiveness`, `MaxForce`, `RigidityEnabled` |
-| Face a direction | `AlignOrientation` | `Mode = OneAttachment` with `CFrame`, `Responsiveness`, `MaxTorque` |
-| Constant push | `VectorForce` | `Force`, `RelativeTo`, `ApplyAtCenterOfMass` |
-| Constant twist | `Torque` | `Torque` |
+| Maintenir une vitesse | `LinearVelocity` | `VectorVelocity`, `MaxForce`, `RelativeTo`, `VelocityConstraintMode` (Vector, Line ou Plane) |
+| Maintenir une vitesse de rotation | `AngularVelocity` | `AngularVelocity`, `MaxTorque` |
+| Aller vers un point | `AlignPosition` | `Mode = OneAttachment` avec `Position`, `Responsiveness`, `MaxForce`, `RigidityEnabled` |
+| S'orienter dans une direction | `AlignOrientation` | `Mode = OneAttachment` avec `CFrame`, `Responsiveness`, `MaxTorque` |
+| Poussée constante | `VectorForce` | `Force`, `RelativeTo`, `ApplyAtCenterOfMass` |
+| Torsion constante | `Torque` | `Torque` |
 
-### Mechanical constraints
+### Contraintes mécaniques
 
-`HingeConstraint` (doors, wheels; `ActuatorType = Motor` for driven wheels, `Servo` for target angles), `PrismaticConstraint` (sliding elevators and doors, with a Servo actuator), `CylindricalConstraint` (suspension axles), `SpringConstraint`, `RopeConstraint`, `RodConstraint`, `BallSocketConstraint` (ragdolls), `PlaneConstraint`, `NoCollisionConstraint` (stop two specific parts from colliding).
+`HingeConstraint` (portes, roues ; `ActuatorType = Motor` pour les roues motrices, `Servo` pour viser un angle), `PrismaticConstraint` (ascenseurs et portes coulissantes, avec un actionneur Servo), `CylindricalConstraint` (essieux avec suspension), `SpringConstraint`, `RopeConstraint`, `RodConstraint`, `BallSocketConstraint` (ragdolls), `PlaneConstraint`, `NoCollisionConstraint` (empêche deux pièces précises de se heurter).
 
-Enable **Constraint Details** and **Show Welds** in Studio's constraint tools to debug alignment. Most "constraint does nothing" bugs are misplaced or misrotated attachments, or a `MaxForce`/`MaxTorque` too small for the mass.
+Active **Constraint Details** et **Show Welds** dans les outils de contraintes de Studio pour vérifier l'alignement. La plupart des bugs « la contrainte ne fait rien » viennent d'attachments mal placés ou mal orientés, ou d'un `MaxForce`/`MaxTorque` trop faible pour la masse.
 
-## 3. Moving platforms, doors and conveyors
+## 3. Plateformes mobiles, portes et tapis roulants
 
-- An **anchored** part moved by setting `CFrame` (or tweening it) does **not** carry players standing on it: there's no physical velocity, so friction does nothing. For platforms players ride, use an **unanchored** platform driven by `PrismaticConstraint` (Servo) or `AlignPosition` plus `AlignOrientation`, with an anchored base for its attachment to reference.
-- Tweening an anchored part is fine for doors and decorations that players don't stand on.
-- Conveyor: an anchored part with `AssemblyLinearVelocity` set moves things touching it while the part itself stays still.
+- Une pièce **ancrée** déplacée en modifiant `CFrame` (ou par tween) **n'emporte pas** les joueurs qui sont dessus : elle n'a pas de vitesse physique, donc la friction n'agit pas. Pour les plateformes sur lesquelles les joueurs montent, utilise une plateforme **non ancrée** entraînée par une `PrismaticConstraint` (Servo) ou par `AlignPosition` et `AlignOrientation`, avec une base ancrée comme référence pour son attachment.
+- Animer une pièce ancrée par tween convient pour les portes et le décor sur lesquels les joueurs ne montent pas.
+- Tapis roulant : une pièce ancrée avec `AssemblyLinearVelocity` définie déplace ce qui la touche, tout en restant immobile.
 
-## 4. Raycasts, shapecasts and spatial queries
+## 4. Raycasts, shapecasts et requêtes spatiales
 
 ```lua
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
-params.FilterDescendantsInstances = { character } -- ignore the shooter
+params.FilterDescendantsInstances = { character } -- ignore le tireur
 
--- The direction's LENGTH is the max distance. A unit vector only checks 1 stud.
+-- La LONGUEUR de la direction est la distance maximale. Un vecteur unitaire ne teste qu'1 stud.
 local result = workspace:Raycast(origin, direction.Unit * 300, params)
 if result then
 	print(result.Instance, result.Position, result.Normal, result.Material, result.Distance)
 end
 ```
 
-- Swept volumes (thick bullets, ground checks, melee arcs): `workspace:Spherecast(position, radius, direction, params)`, `workspace:Blockcast(cframe, size, direction, params)`, `workspace:Shapecast(part, direction, params)`.
-- Overlaps (hitboxes, zones, explosions): `workspace:GetPartBoundsInBox(cframe, size, overlapParams)`, `GetPartBoundsInRadius(position, radius, overlapParams)`, `GetPartsInPart(part, overlapParams)`. These return parts, so map them to characters with `part:FindFirstAncestorOfClass("Model")` and a `Humanoid` check, and de-duplicate per character.
-- `FilterType = Include` with a list of folders is the cheapest way to hit only a specific set of objects.
-- Parts with `CanQuery = false` are invisible to all of these.
+- Volumes balayés (balles épaisses, détection du sol, arcs de mêlée) : `workspace:Spherecast(position, rayon, direction, params)`, `workspace:Blockcast(cframe, taille, direction, params)`, `workspace:Shapecast(part, direction, params)`.
+- Chevauchements (hitboxes, zones, explosions) : `workspace:GetPartBoundsInBox(cframe, taille, overlapParams)`, `GetPartBoundsInRadius(position, rayon, overlapParams)`, `GetPartsInPart(part, overlapParams)`. Elles renvoient des pièces : remonte jusqu'au personnage avec `part:FindFirstAncestorOfClass("Model")` et un test de `Humanoid`, et dédoublonne par personnage.
+- `FilterType = Include` avec une liste de dossiers est le moyen le moins coûteux de ne toucher qu'un ensemble précis d'objets.
+- Les pièces avec `CanQuery = false` sont invisibles pour toutes ces fonctions.
 
-## 5. Collision groups
+## 5. Groupes de collision
 
 ```lua
--- Server Script, run once at startup
+-- Script serveur, exécuté une fois au démarrage
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 
 PhysicsService:RegisterCollisionGroup("Players")
-PhysicsService:CollisionGroupSetCollidable("Players", "Players", false) -- players pass through each other
+PhysicsService:CollisionGroupSetCollidable("Players", "Players", false) -- les joueurs se traversent
 
 local function setGroup(part: Instance)
 	if part:IsA("BasePart") then
@@ -97,28 +99,28 @@ Players.PlayerAdded:Connect(function(player)
 		for _, d in character:GetDescendants() do
 			setGroup(d)
 		end
-		character.DescendantAdded:Connect(setGroup) -- accessories load later
+		character.DescendantAdded:Connect(setGroup) -- les accessoires arrivent plus tard
 	end)
 end)
 ```
 
-`SetPartCollisionGroup` and `CreateCollisionGroup` are deprecated in favor of the `CollisionGroup` property and `RegisterCollisionGroup`. Groups can also be edited in Studio's Collision Groups editor.
+`SetPartCollisionGroup` et `CreateCollisionGroup` sont dépréciés au profit de la propriété `CollisionGroup` et de `RegisterCollisionGroup`. Les groupes se modifient aussi dans l'éditeur Collision Groups de Studio.
 
-## 6. Network ownership
+## 6. Propriété réseau
 
-Each unanchored assembly is simulated by exactly one machine: the server or one client. By default, the engine gives ownership to the nearest player, which is why physics objects near a player feel responsive.
+Chaque assemblage non ancré est simulé par une seule machine : le serveur ou un client. Par défaut, le moteur donne la propriété au joueur le plus proche, ce qui rend réactifs les objets physiques proches d'un joueur.
 
-- `part:SetNetworkOwner(nil)`: the server simulates. The object looks the same to everyone and can't be moved by exploiters, but it reacts with a delay for the interacting player. Use it for NPCs (this fixes NPC stutter when players walk near them), important game objects, and anything exploiters would love to fling.
-- `part:SetNetworkOwner(player)`: that client simulates. Responsive for them, but they can move it anywhere. Use it for vehicles they drive and objects they carry, and validate results on the server.
-- `part:SetNetworkOwnershipAuto()` restores the default. `part:CanSetNetworkOwnership()` explains failures: anchored parts, parts welded to anchored parts, and parts outside Workspace can't be assigned.
-- Each player's own character is always owned by that player's client.
-- Studio's **Are Owners Shown** physics setting colors parts by owner while testing.
+- `part:SetNetworkOwner(nil)` : le serveur simule. L'objet est identique pour tout le monde et les exploiteurs ne peuvent pas le déplacer, mais il réagit avec un temps de retard pour le joueur qui interagit. À utiliser pour les PNJ (cela corrige les saccades quand des joueurs s'approchent), les objets importants du jeu, et tout ce que les exploiteurs adoreraient projeter.
+- `part:SetNetworkOwner(player)` : ce client simule. Réactif pour lui, mais il peut déplacer l'objet n'importe où. À utiliser pour les véhicules qu'il conduit et les objets qu'il porte, en validant les résultats côté serveur.
+- `part:SetNetworkOwnershipAuto()` rétablit le comportement par défaut. `part:CanSetNetworkOwnership()` explique les échecs : les pièces ancrées, soudées à une pièce ancrée ou hors du Workspace ne peuvent pas être attribuées.
+- Le personnage de chaque joueur appartient toujours au client de ce joueur.
+- Le réglage physique **Are Owners Shown** de Studio colore les pièces selon leur propriétaire pendant les tests.
 
-## 7. Touched events
+## 7. Les événements Touched
 
-- `Touched` fires once per touching part, so one character produces many events (each limb, each accessory). Debounce per character, not per part.
-- It only fires for physics contact on parts with `CanTouch = true`. Anchored parts moved by CFrame into each other don't fire it. Fast objects can pass through without firing (tunneling).
-- `TouchEnded` is unreliable for "left the zone" logic. For zones, query with `GetPartsInPart` or `GetPartBoundsInBox` on a short timer, or compare the root part's position against the zone bounds.
+- `Touched` se déclenche une fois par pièce en contact : un seul personnage produit donc de nombreux événements (chaque membre, chaque accessoire). Applique l'anti-rebond par personnage, pas par pièce.
+- Il ne se déclenche que lors d'un contact physique, sur des pièces avec `CanTouch = true`. Des pièces ancrées qu'on fait se chevaucher en modifiant leur CFrame ne le déclenchent pas. Les objets rapides peuvent passer à travers sans le déclencher (effet tunnel).
+- `TouchEnded` n'est pas fiable pour savoir si un joueur a quitté une zone. Pour les zones, interroge `GetPartsInPart` ou `GetPartBoundsInBox` à intervalle court, ou compare la position de la pièce racine aux limites de la zone.
 
 ```lua
 local touchedRecently: { [Model]: boolean } = {}
@@ -129,7 +131,7 @@ pad.Touched:Connect(function(hit)
 		return
 	end
 	touchedRecently[character] = true
-	-- ... effect ...
+	-- ... effet ...
 	task.delay(1, function()
 		touchedRecently[character] = nil
 	end)
@@ -138,33 +140,33 @@ end)
 
 ## 8. Projectiles
 
-- Fast bullets: don't simulate bullet parts, because they tunnel and cost bandwidth. Raycast (or spherecast) in steps each frame along the trajectory, and draw a purely visual tracer on clients.
-- Slow, visible projectiles (rockets, grenades): server-owned parts with `ApplyImpulse` or `LinearVelocity`, or a client-side visual plus server-side ray stepping for the real hit.
-- Always decide damage on the server (`roblox-networking`).
+- Balles rapides : ne simule pas de pièces pour les balles, elles traversent les obstacles et consomment de la bande passante. Lance des rayons (ou des spherecasts) par étapes à chaque image le long de la trajectoire, et dessine une traînée purement visuelle sur les clients.
+- Projectiles lents et visibles (roquettes, grenades) : des pièces appartenant au serveur avec `ApplyImpulse` ou `LinearVelocity`, ou un visuel côté client et des rayons par étapes côté serveur pour l'impact réel.
+- Décide toujours des dégâts côté serveur (`roblox-networking`).
 
-## 9. CFrame essentials
+## 9. L'essentiel des CFrame
 
-- `CFrame.new(pos)`, `CFrame.lookAt(from, to)`, `CFrame.Angles(rx, ry, rz)` (radians: use `math.rad`), `cf * CFrame.new(0, 0, -5)` (5 studs forward in the object's own space).
-- `a:ToObjectSpace(b)` gives b relative to a. `a:ToWorldSpace(rel)` reverses it. `cf.LookVector`, `cf.RightVector`, `cf.UpVector`.
-- `cf:Lerp(goal, alpha)` for smooth interpolation, for example in a `RunService` loop.
+- `CFrame.new(pos)`, `CFrame.lookAt(depuis, vers)`, `CFrame.Angles(rx, ry, rz)` (en radians : utilise `math.rad`), `cf * CFrame.new(0, 0, -5)` (5 studs vers l'avant dans le repère de l'objet).
+- `a:ToObjectSpace(b)` donne b relativement à a. `a:ToWorldSpace(rel)` fait l'inverse. `cf.LookVector`, `cf.RightVector`, `cf.UpVector`.
+- `cf:Lerp(objectif, alpha)` pour une interpolation fluide, par exemple dans une boucle `RunService`.
 
-## 10. Frame timing
+## 10. Le timing des images
 
-- `RunService.PreSimulation` (formerly `Stepped`): set forces and velocities before the physics step.
-- `RunService.PostSimulation` (formerly `Heartbeat`): read results after physics. This is the usual per-frame hook on the server.
-- `RunService.PreRender` (formerly `RenderStepped`, client only): camera and visual-only updates. Keep it light.
-- Scale per-frame movement by the `deltaTime` argument, never assume 60 FPS.
+- `RunService.PreSimulation` (anciennement `Stepped`) : définir forces et vitesses avant le pas de physique.
+- `RunService.PostSimulation` (anciennement `Heartbeat`) : lire les résultats après la physique. C'est le point d'accroche habituel à chaque image côté serveur.
+- `RunService.PreRender` (anciennement `RenderStepped`, client uniquement) : caméra et mises à jour purement visuelles. Garde-le léger.
+- Multiplie les déplacements par image par l'argument `deltaTime`, ne suppose jamais 60 images par seconde.
 
-## 11. Performance and stability
+## 11. Performances et stabilité
 
-- Anchor static geometry. Turn off `CanTouch` and `CanQuery` on decorations, and `CanCollide` on things nobody should bump into.
-- Set `CollisionFidelity` on meshes: `Box` or `Hull` unless precise collision matters. `PreciseConvexDecomposition` is expensive. Studio's **Show Decomposition Geometry** setting visualizes it.
-- Fewer, larger assemblies beat many small ones: weld decorative parts together.
-- Flinging and jitter usually come from overlapping parts spawned inside each other, huge `MaxForce` values with high `Responsiveness`, tiny parts with enormous density ratios, or two systems (a script setting CFrame plus a constraint) fighting over the same part.
-- Falling through the floor: thin floors with fast objects (make floors thicker, or raycast-step), or `CanCollide` turned off by a script.
+- Ancre la géométrie statique. Désactive `CanTouch` et `CanQuery` sur le décor, et `CanCollide` sur ce que personne ne doit heurter.
+- Règle `CollisionFidelity` sur les meshes : `Box` ou `Hull` sauf si une collision précise compte. `PreciseConvexDecomposition` est coûteux. Le réglage **Show Decomposition Geometry** de Studio affiche les formes de collision.
+- Moins d'assemblages, mais plus gros, vaut mieux que beaucoup de petits : soude ensemble les pièces décoratives.
+- Les éjections et tremblements viennent en général de pièces qui apparaissent les unes dans les autres, de `MaxForce` énormes avec une `Responsiveness` élevée, de minuscules pièces avec des écarts de densité énormes, ou de deux systèmes (un script qui modifie le CFrame et une contrainte) qui se disputent la même pièce.
+- Objets qui traversent le sol : sols trop fins face à des objets rapides (épaissis le sol, ou lance des rayons par étapes), ou `CanCollide` désactivé par un script.
 
-## 12. How to answer
+## 12. Comment répondre
 
-- State what is anchored, who owns the physics, and which side runs the script.
-- Prefer constraints and physical velocity over per-frame CFrame writes for anything that interacts with players.
-- Give tunable values (forces, responsiveness, densities) as named constants with a note on how to tune them.
+- Indique ce qui est ancré, qui possède la physique, et de quel côté s'exécute le script.
+- Préfère les contraintes et la vitesse physique aux écritures de CFrame à chaque image pour tout ce qui interagit avec les joueurs.
+- Donne les valeurs à régler (forces, réactivité, densités) sous forme de constantes nommées, avec une indication pour les ajuster.

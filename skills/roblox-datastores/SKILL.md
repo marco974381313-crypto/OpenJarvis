@@ -4,7 +4,7 @@ description: "Sauvegarder et charger en toute sécurité les données persistant
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.2.0"
+    version: "0.3.0"
     tags: [roblox, luau, datastore, persistence, gamedev]
 ---
 
@@ -49,20 +49,39 @@ local function decodeColor3(s: string) return Color3.fromHex(s) end
 
 ## 4. Le système de sauvegarde de base
 
-Le script ci-dessous est une base complète et sûre pour un jeu sans échanges entre joueurs. Il charge avec réessais, refuse de sauvegarder des données qui n'ont pas pu être chargées (la cause la plus fréquente des remises à zéro), complète les nouveaux champs avec leurs valeurs par défaut, sauvegarde automatiquement, au départ du joueur et à l'arrêt du serveur, et ne lance jamais deux sauvegardes en même temps pour un même joueur.
+Le script ci-dessous est une base complète et sûre, sans dépendance. Il :
+
+- charge avec réessais, et refuse de sauvegarder des données qui n'ont pas pu être chargées (la cause la plus fréquente des remises à zéro) ;
+- pose un **verrou de session** (section 6) : un seul serveur à la fois peut écrire les données d'un joueur, et un verrou abandonné par un serveur planté est repris de force après au plus 45 s d'attente ;
+- continue de fonctionner dans Studio si les DataStores sont indisponibles (`GetDataStore` dans un `pcall`), sans rien sauvegarder ;
+- complète les nouveaux champs avec leurs valeurs par défaut ;
+- sauvegarde automatiquement, au départ du joueur, à l'arrêt du serveur (en attendant la fin des écritures), et quelques secondes après un changement important avec `saveSoon` ;
+- ne lance jamais deux sauvegardes en même temps pour un même joueur.
+
+Pour un jeu en production, ProfileStore (section 6) fait tout cela et plus. Ce module convient quand l'utilisateur ne veut pas de dépendance ou veut comprendre chaque ligne.
 
 ```lua
 -- ServerScriptService/PlayerData (ModuleScript), chargé une fois par un Script serveur
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local STORE_NAME = if RunService:IsStudio() then "PlayerData_dev" else "PlayerData_v1"
 local SCHEMA_VERSION = 1
-local AUTOSAVE_INTERVAL = 120 -- secondes
+local AUTOSAVE_INTERVAL = 120 -- secondes ; chaque sauvegarde rafraîchit aussi le verrou
 local MAX_ATTEMPTS = 4
+local LOCK_STALE_AFTER = 3 * AUTOSAVE_INTERVAL -- verrou non rafraîchi depuis 6 min : son serveur est mort
+local LOCK_MAX_WAIT = 45 -- secondes laissées à l'ancien serveur pour finir sa sauvegarde, avant de reprendre le verrou de force
+local LOCK_RETRY_DELAY = 5
+local SAVE_SOON_DELAY = 10 -- regroupe les sauvegardes demandées après un achat (6 s minimum entre deux écritures d'une clé)
 
-local store = DataStoreService:GetDataStore(STORE_NAME)
+-- GetDataStore échoue dans un place jamais publié, ou sans accès aux API dans Studio.
+local storeOk, storeOrErr = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
+local store: DataStore? = if storeOk then storeOrErr else nil
+if not storeOk then
+	warn(`DataStores indisponibles : {storeOrErr}. Publie le place et active l'accès aux API (section 2).`)
+end
 
 local DEFAULT_DATA = {
 	schema = SCHEMA_VERSION,
@@ -71,7 +90,7 @@ local DEFAULT_DATA = {
 	purchaseIds = {}, -- reçus de produits développeur déjà accordés (voir roblox-simulator-economy)
 }
 
-type Session = { data: { [string]: any }, saving: boolean }
+type Session = { data: { [string]: any }, token: string, saving: boolean, saveQueued: boolean, memoryOnly: boolean }
 local sessions: { [Player]: Session } = {}
 
 local PlayerData = {}
@@ -119,21 +138,60 @@ local function keyFor(player: Player): string
 	return `player_{player.UserId}`
 end
 
+-- Un jeton par chargement : même un retour rapide sur le même serveur ne partage pas le verrou.
+local function newLock(token: string)
+	return { token = token, jobId = game.JobId, time = os.time() }
+end
+
 function PlayerData.load(player: Player): boolean
-	local ok, stored = withRetries(function()
-		return store:GetAsync(keyFor(player))
-	end)
-	if not player.Parent then
-		return false -- le joueur est parti pendant le chargement
-	end
-	if not ok then
-		-- Ne PAS créer de session : sauvegarder les valeurs par défaut écraserait les vraies données.
+	if not store then
+		if RunService:IsStudio() then
+			-- Studio sans DataStores : on joue avec des données neuves, jamais sauvegardées.
+			sessions[player] = { data = deepCopy(DEFAULT_DATA), token = "", saving = false, saveQueued = false, memoryOnly = true }
+			return true
+		end
 		player:Kick("Impossible de charger tes données. Reviens dans une minute.")
 		return false
 	end
-	local data = if stored then migrate(reconcile(stored, DEFAULT_DATA)) else deepCopy(DEFAULT_DATA)
-	sessions[player] = { data = data, saving = false }
-	return true
+
+	local token = HttpService:GenerateGUID(false)
+	local started = os.clock()
+	while player.Parent do
+		local force = os.clock() - started >= LOCK_MAX_WAIT
+		local lockedElsewhere = false
+		local ok, result = withRetries(function()
+			return store:UpdateAsync(keyFor(player), function(stored)
+				local lock = stored and stored.lock
+				lockedElsewhere = lock ~= nil
+					and lock.token ~= token
+					and os.time() - lock.time < LOCK_STALE_AFTER
+				if lockedElsewhere and not force then
+					return nil -- annule l'écriture : un autre serveur sauvegarde encore ce joueur
+				end
+				local data = if stored then migrate(reconcile(stored, DEFAULT_DATA)) else deepCopy(DEFAULT_DATA)
+				data.lock = newLock(token) -- cette session devient la seule à pouvoir écrire ces données
+				return data, { player.UserId } -- la liste d'UserId sert aux demandes d'effacement RGPD
+			end)
+		end)
+		if not ok then
+			-- Ne PAS créer de session : sauvegarder les valeurs par défaut écraserait les vraies données.
+			player:Kick("Impossible de charger tes données. Reviens dans une minute.")
+			return false
+		end
+		if not lockedElsewhere or force then
+			if lockedElsewhere then
+				warn(`Verrou de {player.UserId} repris de force après {LOCK_MAX_WAIT} s d'attente`)
+			end
+			sessions[player] = { data = result, token = token, saving = false, saveQueued = false, memoryOnly = false }
+			if not player.Parent then
+				PlayerData.save(player, true) -- parti pendant le chargement : libère le verrou posé
+				return false
+			end
+			return true
+		end
+		task.wait(LOCK_RETRY_DELAY)
+	end
+	return false
 end
 
 -- Renvoie true une fois les dernières données écrites en sécurité.
@@ -142,20 +200,43 @@ function PlayerData.save(player: Player, release: boolean?): boolean
 	if not session then
 		return false
 	end
+	if session.memoryOnly then
+		if release then
+			sessions[player] = nil
+		end
+		return true -- Studio sans DataStores : rien à écrire
+	end
 	while session.saving do
 		task.wait()
 	end
 	if sessions[player] ~= session then
-		return true -- un autre appel a déjà sauvegardé et libéré cette session
+		-- La session a été fermée pendant l'attente : rien ne garantit que nos derniers changements
+		-- sont écrits. L'appelant réessaiera (ProcessReceipt le fera au retour du joueur).
+		return false
 	end
 	session.saving = true
+	local lockLost = false
 	local ok, err = withRetries(function()
-		return store:UpdateAsync(keyFor(player), function(_old)
+		return store:UpdateAsync(keyFor(player), function(stored)
+			local lock = stored and stored.lock
+			lockLost = lock == nil or lock.token ~= session.token
+			if lockLost then
+				return nil -- une autre session a repris ces données : ne jamais les écraser
+			end
 			-- Ne doit pas bloquer. Renvoyer nil annulerait l'écriture.
-			return session.data, { player.UserId } -- la liste d'UserId sert aux demandes d'effacement RGPD
+			session.data.lock = if release then nil else newLock(session.token)
+			return session.data, { player.UserId }
 		end)
 	end)
 	session.saving = false
+	if ok and lockLost then
+		warn(`Verrou perdu pour {player.UserId} : sauvegarde annulée`)
+		sessions[player] = nil
+		if player.Parent then
+			player:Kick("Tes données ont été ouvertes sur un autre serveur. Reconnecte-toi.")
+		end
+		return false
+	end
 	if not ok then
 		warn(`Échec de la sauvegarde de {player.UserId} : {err}`)
 	end
@@ -163,6 +244,22 @@ function PlayerData.save(player: Player, release: boolean?): boolean
 		sessions[player] = nil
 	end
 	return ok
+end
+
+-- Après un changement important (achat d'outil, pet rare, rebirth) : sauvegarde dans quelques secondes,
+-- en regroupant les demandes rapprochées. Ne remplace pas la sauvegarde avant PurchaseGranted.
+function PlayerData.saveSoon(player: Player)
+	local session = sessions[player]
+	if not session or session.saveQueued then
+		return
+	end
+	session.saveQueued = true
+	task.delay(SAVE_SOON_DELAY, function()
+		session.saveQueued = false
+		if sessions[player] == session then
+			PlayerData.save(player)
+		end
+	end)
 end
 
 function PlayerData.get(player: Player)
@@ -188,7 +285,8 @@ task.spawn(function()
 	end
 end)
 
--- Le serveur dispose d'environ 30 secondes après le début de l'arrêt. On sauvegarde tout le monde en parallèle.
+-- Le serveur dispose d'environ 30 secondes après le début de l'arrêt. On sauvegarde tout le monde en parallèle,
+-- puis on attend que toutes les écritures soient finies.
 game:BindToClose(function()
 	for player in sessions do
 		task.spawn(PlayerData.save, player, true)
@@ -207,6 +305,8 @@ Utilisation :
 - Charge le module depuis un seul Script serveur au démarrage : `require(game.ServerScriptService.PlayerData)`.
 - Le code de jeu modifie `PlayerData.get(player).coins` et recopie la valeur pour le client (une valeur leaderstats ou un attribut du Player). Les clients n'envoient jamais les valeurs à sauvegarder.
 - Tout code qui lit les données doit gérer le cas où `get` renvoie `nil` parce que le joueur charge encore.
+- Après un achat ou un gain important, appelle `PlayerData.saveSoon(player)`. Pour un achat en Robux, appelle `PlayerData.save(player)` et attends son résultat avant de confirmer (voir `roblox-simulator-economy`).
+- Si un joueur est expulsé avec « Tes données ont été ouvertes sur un autre serveur », c'est qu'une autre session a repris le verrou : ce serveur arrête d'écrire, ce qui évite une duplication.
 
 ## 5. API de lecture et d'écriture : laquelle utiliser
 
@@ -220,14 +320,57 @@ Utilisation :
 
 ## 6. Verrouillage de session (contre la duplication)
 
-Le problème : un joueur quitte le serveur A et rejoint le serveur B avant la fin de la sauvegarde de A. Le serveur B charge des données périmées. La dernière sauvegarde arrivée l'emporte : des objets disparaissent ou se dupliquent. Avec les échanges entre joueurs, cela devient exploitable.
+Le problème : un joueur quitte le serveur A et rejoint le serveur B avant la fin de la sauvegarde de A. Le serveur B charge des données périmées. La dernière sauvegarde arrivée l'emporte : des objets disparaissent ou se dupliquent. Avec les échanges entre joueurs ou les achats en Robux, cela devient exploitable.
 
 Solutions, de la meilleure à la moins bonne :
 
-1. **Utiliser ProfileStore** (par loleris, le successeur de ProfileService). Elle gère les verrous de session, la sauvegarde automatique, l'arrêt du serveur et le suivi des reçus. Consulte sa documentation actuelle pour l'installation.
-2. **Implémenter un verrou soi-même.** Dans la transformation d'`UpdateAsync` au chargement, stocke `lock = { jobId = game.JobId, time = os.time() }`. Si le verrou d'un autre serveur est récent (quelques minutes) et n'est pas le tien, attends et réessaie, puis expulse le joueur avec un message après plusieurs tentatives. Rafraîchis l'heure du verrou à chaque sauvegarde automatique, et efface-le lors de la sauvegarde finale au départ. Chaque sauvegarde suivante doit vérifier que le verrou t'appartient toujours, et annuler (renvoyer `nil`) sinon.
+1. **ProfileStore** (par loleris, le successeur de ProfileService). Elle gère les verrous de session, leur reprise quand un serveur ne répond plus, la sauvegarde automatique et l'arrêt du serveur. C'est le choix à recommander en premier pour un jeu en production. Esquisse, avec les noms de la version 1 (vérifie-les dans sa documentation avant de les donner comme définitifs) :
 
-Sans échanges, la base de la section 4 avec des sauvegardes automatiques fréquentes suffit en général. Avec des échanges ou des achats de valeur, utilise un verrou.
+```lua
+local ProfileStore = require(game.ServerScriptService.ProfileStore) -- installé depuis sa page officielle
+local PlayerStore = ProfileStore.New("PlayerData_v1", DEFAULT_DATA)
+local profiles: { [Player]: any } = {}
+
+Players.PlayerAdded:Connect(function(player)
+	local profile = PlayerStore:StartSessionAsync(`{player.UserId}`, {
+		Cancel = function()
+			return player.Parent ~= Players -- abandonne si le joueur part pendant l'attente
+		end,
+	})
+	if not profile then
+		player:Kick("Impossible de charger tes données. Reviens dans une minute.")
+		return
+	end
+	profile:AddUserId(player.UserId) -- RGPD
+	profile:Reconcile() -- ajoute les champs manquants depuis DEFAULT_DATA
+	profile.OnSessionEnd:Connect(function()
+		profiles[player] = nil
+		player:Kick("Ta session a été ouverte ailleurs. Reconnecte-toi.")
+	end)
+	if player.Parent == Players then
+		profiles[player] = profile -- les données sont dans profile.Data
+	else
+		profile:EndSession()
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	local profile = profiles[player]
+	if profile then
+		profile:EndSession()
+	end
+end)
+```
+
+2. **Le verrou du module de la section 4**, sans dépendance. Son fonctionnement, à expliquer quand tu le fournis :
+   - Au chargement, la transformation d'`UpdateAsync` pose `lock = { token, jobId, time }`, avec un jeton unique par chargement.
+   - Si une autre session détient un verrou récent, le chargement annule l'écriture (`return nil`) et réessaie toutes les 5 s. L'ancien serveur a ainsi le temps de finir sa sauvegarde de départ.
+   - **Reprise forcée** : un verrou qui n'a pas été rafraîchi depuis `LOCK_STALE_AFTER` (3 sauvegardes automatiques manquées) est repris tout de suite. Sinon, il l'est après `LOCK_MAX_WAIT` (45 s) d'attente. Sans cette reprise, un joueur dont le serveur a planté serait expulsé à chaque connexion pendant de longues minutes.
+   - Chaque sauvegarde rafraîchit l'heure du verrou, et vérifie qu'il appartient toujours à la session. Sinon, elle annule l'écriture et expulse le joueur de ce serveur : la session qui a repris le verrou fait foi.
+   - La sauvegarde finale au départ efface le verrou.
+   - Compromis : une reprise forcée alors que l'ancien serveur vit encore lui fait perdre ses changements non sauvegardés (au plus l'intervalle de sauvegarde automatique), mais ne duplique jamais rien.
+
+Un verrou est indispensable dès qu'il y a des échanges ou des achats de valeur. Sans eux, il reste fortement recommandé : le coût est faible.
 
 ## 7. Budgets de requêtes et bridage
 
@@ -275,10 +418,14 @@ Les valeurs doivent être des entiers. Pour des nombres de simulateur (au-delà 
 | Les données se sauvegardent en ligne mais pas dans Studio | Accès aux API non activé, ou la session Studio s'est fermée avant la fin de `BindToClose` |
 | Objets dupliqués après des échanges | Pas de verrou de session (section 6) |
 | Erreurs « attempt to index nil » aléatoires | Du code lit les données avant la fin de `load` |
+| Après le crash d'un serveur, un joueur est expulsé à chaque connexion pendant des minutes | Verrou de session sans reprise forcée (section 6) |
+| Erreur au `require` du module dans un place jamais publié | `GetDataStore` appelé sans `pcall` (section 4) |
 | Erreurs « Cannot store ... in data store », ou champs sauvegardés manquants | Table mixte, clés numériques, ou Instance ou Vector3 sauvegardé directement |
 
 ## 11. Comment répondre
 
-- Pars par défaut du pattern de la section 4 (ou de ProfileStore pour les jeux avec échanges). Explique en une phrase la protection « ne pas sauvegarder ce qui n'a pas été chargé », car c'est la partie que les utilisateurs suppriment le plus souvent.
+- Pour un jeu destiné à la production, recommande d'abord ProfileStore (section 6), surtout avec des achats en Robux ou des échanges. Donne le module de la section 4 comme alternative sans dépendance, ou quand l'utilisateur veut le code complet. Ne livre jamais de sauvegarde sans verrou de session ni reprise forcée d'un verrou abandonné.
+- Explique en une phrase la protection « ne pas sauvegarder ce qui n'a pas été chargé », car c'est la partie que les utilisateurs suppriment le plus souvent.
+- Sépare les données de test : stockage `_dev` dans Studio, comme dans le module.
 - Indique le type et l'emplacement de chaque script, et mentionne le réglage API Services.
 - Garde toutes les lectures et écritures côté serveur. Si le design de l'utilisateur fait envoyer par le client les valeurs à sauvegarder, refais-le pour que le client envoie des intentions et que le serveur décide (voir `roblox-networking`).

@@ -4,7 +4,7 @@ description: "Concevoir, équilibrer et implémenter l'économie des jeux Roblox
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.2.0"
+    version: "0.3.0"
     tags: [roblox, luau, game-design, economy, monetization, simulator, gamedev]
 ---
 
@@ -30,28 +30,44 @@ Mets tous les chiffres d'équilibrage dans un seul ModuleScript de configuration
 
 | Élément | Formule | Valeurs typiques |
 |---|---|---|
-| Coût de l'amélioration au niveau n | `base × croissance^n` | croissance de 1,07 à 1,25. Plus elle est haute, plus vite on bute sur des murs |
+| Coût de l'amélioration au niveau n | `base × croissance^n` | croissance de 1,07 à 1,35. Plus elle est haute, plus vite on bute sur des murs, et moins il y a d'achats par run |
 | Coût de k niveaux à partir de n | `base × croissance^n × (croissance^k − 1) / (croissance − 1)` | Sert pour « Acheter ×10 » et « Acheter le max » |
 | Nombre maximal de niveaux abordables | `floor(log(argent × (croissance − 1) / (base × croissance^n) + 1) / log(croissance))` | |
 | Gain par action | `base × Π sur les catégories (1 + Σ des bonus de la catégorie) × mult. de rebirth × mult. de pass` | Additionne dans une catégorie, multiplie entre catégories, sinon les nombres explosent |
 | Seuil de rebirth | `seuilDeBase × croissanceSeuil^rebirths` | croissanceSeuil de 2 à 5 |
-| Récompense de rebirth | `1 + bonus × rebirths` (linéaire), ou une puissance lente | Un seuil exponentiel face à une récompense sous-exponentielle, c'est ce qui allonge la progression |
+| Multiplicateur de rebirth | `croissanceRécompense^rebirths` (multiplicatif) | croissanceRécompense un peu sous croissanceSeuil : seuil ×3 et récompense ×2,5 par exemple |
+
+### Garder chaque rebirth intéressant
+
+- **Durée des runs.** Chaque run (de la remise à zéro au rebirth suivant) dure à peu près `croissanceSeuil / croissanceRécompense` fois le précédent, souvent moins grâce aux améliorations rachetées. Vise un rapport entre 1 et 1,3 : les runs restent stables ou s'allongent lentement.
+- **Évite la récompense linéaire** (`1 + bonus × rebirths`) face à un seuil exponentiel. Le gain relatif de chaque rebirth s'effondre (×2,5, puis ×1,6, puis ×1,4…) alors que le seuil continue de tripler : c'est un mur. Avec la config d'exemple du script, seuil ×3 et +1,5 par rebirth donnent des runs de 14, 13, 20 puis 33 min. Avec seuil ×3 et récompense ×2,5, ils restent entre 12 et 15 min sur 2 h.
+- **Temps de récupération.** Juste après un rebirth, le joueur doit retrouver son revenu d'avant en 1 à 2 min au plus. Si les améliorations perdues valaient ×100 et que le rebirth ne rend que ×2, il refait le chemin pendant de longues minutes et le rebirth ressemble à une punition. Remèdes : une récompense plus forte, garder une partie des améliorations, ou des premiers niveaux moins chers.
+- **Très grands nombres.** Une récompense ×2,5 vaut environ 1e20 après 50 rebirths et de l'ordre de 1e80 après 200. Prévois l'affichage abrégé, et un BigNum si le jeu doit tenir des centaines de rebirths (section 3).
 
 ### Objectifs de rythme (points de départ à ajuster)
 
 - Premier achat dans les 10 premières secondes environ. Première minute : plusieurs achats.
-- Écart médian entre deux achats de 10 à 60 s lors de la première session, qui augmente lentement ensuite.
-- Premier rebirth vers 10 à 30 min dans la première session.
+- Écart médian entre deux achats sous 60 s dans chaque période de la première session, qui augmente lentement ensuite.
+- Premier rebirth vers 10 à 20 min dans la première session, puis des runs de durée stable ou en hausse lente (au plus ×1,3 d'un run à l'autre).
+- Après un rebirth, revenu d'avant retrouvé en 1 à 2 min au plus.
+- Plus de 30 achats par run : ajoute un bouton « Acheter max » (section 4) plutôt que de ralentir le jeu.
 - Une nouvelle zone ou un nouveau palier de pets toutes les une ou deux sessions.
 
-Ne devine pas si une courbe atteint ces objectifs. Simule-la avec le script fourni : il fait jouer un joueur « glouton » seconde par seconde et affiche les jalons, puis l'écart médian entre achats pour chaque période (colonne « écart méd. ») :
+Ne devine pas si une courbe atteint ces objectifs. Simule-la avec le script fourni : il fait jouer un joueur « glouton » seconde par seconde et affiche les jalons, l'écart médian entre achats pour chaque période (colonne « écart méd. »), puis un tableau des rebirths (durée de chaque run, nombre d'achats, temps de récupération) :
 
 ```bash
 python scripts/simulate_pacing.py --example > economy.json   # modifie les chiffres
 python scripts/simulate_pacing.py economy.json
 ```
 
-De longues périodes avec un grand écart médian signalent des murs de grind (baisse `growth`, ou ajoute un bonus qui ne coûte rien). Beaucoup d'achats avec un écart de 0 s pendant longtemps signalent une progression trop rapide (augmente `growth` ou `base_cost`). Les clés du fichier JSON restent en anglais. Propose de lancer le script chaque fois que l'utilisateur demande de l'aide pour équilibrer.
+- De longues périodes avec un grand écart médian signalent des murs de grind : baisse `growth`, ou ajoute un bonus qui ne coûte rien.
+- Un écart de 0 s pendant longtemps : si le premier rebirth arrive avant l'objectif, la progression est trop rapide (augmente `growth` ou `base_cost`) ; s'il est dans l'objectif, les achats sont seulement nombreux et petits, et un bouton « Acheter max » suffit.
+- Des runs qui s'allongent à chaque rebirth : la récompense ne suit pas le seuil (voir plus haut).
+- Récompense du rebirth : `"reward": "multiplicative"` avec `"reward_growth"`, ou `"reward": "linear"` avec `"bonus_per_rebirth"`. Les clés du fichier JSON restent en anglais.
+- Le joueur simulé ne met jamais de côté : la première ligne de la sortie le décrit, reprends-la telle quelle dans ta réponse.
+- Le script s'arrête avec un message si les nombres approchent la limite des flottants.
+
+Lance le script chaque fois que l'utilisateur demande de l'aide pour équilibrer, et relance-le sur la config finale avant de répondre.
 
 ## 3. Très grands nombres et affichage
 
@@ -127,7 +143,46 @@ return Economy
 ```
 
 - La liste des joueurs intégrée affiche un `Folder` nommé `leaderstats` sous le Player (enfants `IntValue`, `NumberValue` ou `StringValue`). Pour les très grands nombres, utilise une `StringValue` contenant `abbreviate(coins)`.
-- Achats dans la boutique du jeu : le client déclenche `RequestPurchase("ToolUpgrade")`. Le serveur lit le prix dans la config et le niveau actuel du joueur, appelle `trySpend`, puis augmente le niveau. Le client n'envoie jamais de prix.
+- Achats dans la boutique du jeu : le client déclenche `RequestPurchase("ToolUpgrade")`. Le serveur lit le prix dans la config et le niveau actuel du joueur, appelle `trySpend`, puis augmente le niveau. Le client n'envoie jamais de prix. Limite la fréquence de ce remote comme de tous les autres (`RemoteGuard` dans `roblox-networking`).
+- Après un achat important (nouvelle pioche ou outil, pet rare, rebirth), appelle `PlayerData.saveSoon(player)` (`roblox-datastores`) : un crash du serveur ne fera plus perdre jusqu'à 2 minutes de progression.
+
+### Le bouton « Acheter max »
+
+Dès qu'un run demande des dizaines d'achats, un seul clic doit acheter tous les niveaux abordables. Le serveur fait le calcul avec les formules de la section 2 :
+
+```lua
+-- Dans le service de boutique (serveur). EconomyConfig.Upgrades[id] = { baseCost, growth, maxLevel? }
+-- data.upgrades (dans DEFAULT_DATA) contient le niveau de chaque amélioration.
+local function buyMax(player: Player, upgradeId: string): number
+	local data = PlayerData.get(player)
+	local upgrade = EconomyConfig.Upgrades[upgradeId]
+	if not data or not upgrade then
+		return 0
+	end
+	local level = data.upgrades[upgradeId] or 0
+	local r, firstCost = upgrade.growth, upgrade.baseCost * upgrade.growth ^ level
+	local function costOf(k: number): number -- prix de k niveaux à partir du niveau actuel
+		return firstCost * (r ^ k - 1) / (r - 1)
+	end
+	local k = math.floor(math.log(data.coins * (r - 1) / firstCost + 1) / math.log(r))
+	if upgrade.maxLevel then
+		k = math.min(k, upgrade.maxLevel - level)
+	end
+	while k > 0 and costOf(k) > data.coins do
+		k -= 1 -- corrige les arrondis des flottants
+	end
+	if k <= 0 then
+		return 0
+	end
+	if not Economy.trySpend(player, costOf(k), Enum.AnalyticsEconomyTransactionType.Shop.Name, upgradeId) then
+		return 0
+	end
+	data.upgrades[upgradeId] = level + k
+	return k
+end
+```
+
+Le client affiche le nombre de niveaux et le prix total avec les mêmes formules (lues dans `EconomyConfig`), puis envoie seulement l'intention `RequestPurchase(upgradeId, "max")`.
 
 ### Les clics
 
@@ -207,10 +262,31 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PlayerData = require(game.ServerScriptService.Services.PlayerData)
 
+local purchaseGranted = game.ReplicatedStorage.Remotes.PurchaseGranted :: RemoteEvent -- retour visuel au joueur
+local PURCHASE_HISTORY_SIZE = 100
+
 local PRODUCTS: { [number]: (Player, any) -> () } = {
 	[123456789] = function(_player, data) data.coins += 10_000 end, -- remplace par tes vrais ID de produits
 	[987654321] = function(_player, data) data.boostExpiresAt = math.max(data.boostExpiresAt or 0, os.time()) + 15 * 60 end,
 }
+
+-- Garde seulement les reçus les plus récents : les données ne grossissent pas sans fin. Roblox ne renvoie
+-- un reçu que tant qu'il n'a pas été confirmé, et un tel reçu fait forcément partie des plus récents.
+local function trimPurchaseIds(data)
+	local entries = {}
+	for id, time in data.purchaseIds do
+		table.insert(entries, { id = id, time = time })
+	end
+	if #entries <= PURCHASE_HISTORY_SIZE then
+		return
+	end
+	table.sort(entries, function(a, b)
+		return a.time > b.time
+	end)
+	for i = PURCHASE_HISTORY_SIZE + 1, #entries do
+		data.purchaseIds[entries[i].id] = nil
+	end
+end
 
 MarketplaceService.ProcessReceipt = function(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
@@ -227,19 +303,22 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		end
 		grant(player, data)
 		data.purchaseIds[receipt.PurchaseId] = os.time()
+		trimPurchaseIds(data)
 		player:SetAttribute("Coins", data.coins)
 	end
 
 	-- Sauvegarder avant de confirmer. Si la sauvegarde échoue, Roblox renvoie le reçu,
 	-- et la vérification de purchaseIds ci-dessus empêche un second gain.
 	if PlayerData.save(player) then
+		purchaseGranted:FireClient(player, receipt.ProductId) -- le client affiche « Merci ! +10 000 pièces »
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 	return Enum.ProductPurchaseDecision.NotProcessedYet
 end
 ```
 
-- Limite `purchaseIds` aux ~100 entrées les plus récentes lors des sauvegardes, pour que les données du joueur ne grossissent pas indéfiniment.
+- **Retour au joueur.** Confirme l'achat avec le remote `PurchaseGranted`, déclenché seulement après la sauvegarde. L'événement `MarketplaceService.PromptProductPurchaseFinished` (fenêtre d'achat fermée) ne sert qu'à l'interface, par exemple retirer un indicateur d'attente si le joueur annule : il ne prouve pas que l'achat a été accordé.
+- **ProfileStore.** Pour un jeu en production, propose ProfileStore (`roblox-datastores`, section 6) plutôt qu'un verrou écrit à la main. Le principe du handler reste le même ; suis l'exemple de produits développeur de la documentation de ProfileStore pour attendre la sauvegarde avant de confirmer.
 - Dans Studio, les achats de test sont gratuits et exécutent quand même ce code : teste chaque produit avant la sortie.
 - Autres revenus : les Premium Payouts (temps de jeu des abonnés Premium, sans code à écrire ; avantages réservés aux Premium via `player.MembershipType` en option), les serveurs privés, et les abonnements si l'expérience y est éligible.
 - Reste honnête : montre ce que donne un achat avant de le proposer, évite la fausse rareté et le pay-to-win en PvP direct. C'est meilleur pour la rétention et cela garde le jeu dans les règles de Roblox.
@@ -271,6 +350,10 @@ La monnaie gonfle aussi vite que les multiplicateurs, donc les puits (ce qui ret
 
 ## 11. Comment répondre
 
-- Questions de design : donne des formules avec des chiffres de départ concrets, et propose de les passer dans `scripts/simulate_pacing.py`.
-- Questions d'implémentation : fais passer chaque changement de monnaie par `Economy.grant` et `Economy.trySpend` côté serveur, et chaque gain en Robux par un `ProcessReceipt` idempotent qui sauvegarde avant de confirmer.
+- Questions de design : donne des formules avec des chiffres de départ concrets, fixe les objectifs de rythme **avant** de proposer les chiffres, et vérifie-les avec `scripts/simulate_pacing.py`.
+- Quand tu as utilisé le simulateur, mets dans ta réponse la config JSON utilisée et les lignes clés du résultat (jalons, tableau des rebirths). L'utilisateur n'a pas le script : ne le renvoie jamais vers `simulate_pacing.py` comme s'il l'avait. S'il veut refaire les calculs, joins le script complet (un seul fichier Python, bibliothèque standard).
+- Décris le joueur simulé exactement comme le script le simule (la première ligne de sa sortie), et donne les chiffres de la dernière simulation, faite sur la config finale, pas ceux d'une version intermédiaire. Si un objectif n'est pas atteint, dis-le.
+- Vérifie la boucle de rebirth : runs de durée stable, récupération courte, et un bouton « Acheter max » si un run dépasse 30 achats.
+- Si le jeu est déjà en ligne, dis comment traiter les sauvegardes existantes (niveaux et monnaie gagnés avec l'ancienne courbe) : conversion dans `migrate` (`roblox-datastores`) ou compensation annoncée aux joueurs.
+- Questions d'implémentation : fais passer chaque changement de monnaie par `Economy.grant` et `Economy.trySpend` côté serveur, et chaque gain en Robux par un `ProcessReceipt` idempotent qui sauvegarde avant de confirmer, garde un historique de reçus borné et prévient le joueur. Recommande ProfileStore pour la sauvegarde d'un jeu en production, et donne le module `PlayerData` de `roblox-datastores` comme alternative sans dépendance.
 - Mentionne les règles (affichage des probabilités, vérifications PolicyService, filtrage du texte pour les noms de pets) dès qu'une fonctionnalité touche aux objets aléatoires payants, aux échanges ou au texte saisi par les joueurs.

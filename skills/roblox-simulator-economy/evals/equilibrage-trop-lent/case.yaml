@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: equilibrage-trop-lent
 expected_outcome: |
-  Un diagnostic (coût exponentiel ×1,5 face à un gain linéaire +1 par niveau), puis de nouveaux chiffres concrets pour le coût, la croissance, les gains et le rebirth, appuyés par des calculs ou une simulation de temps de progression sur les 2 premières heures, avec des objectifs de rythme.
+  Un diagnostic (coût exponentiel ×1,5 face à un gain linéaire +1 par niveau), puis des objectifs de rythme chiffrés et de nouveaux chiffres concrets pour le coût, la croissance, les gains et le rebirth, vérifiés par des calculs ou une simulation reproductibles sur les 2 premières heures. Les runs entre rebirths restent de durée stable, la récupération après rebirth est courte, un bouton « Acheter max » est proposé si nécessaire, la réponse ne renvoie vers aucun outil absent et traite les sauvegardes existantes.

@@ -4,7 +4,7 @@ description: "Programmer les personnages des joueurs et les PNJ dans Roblox. Cou
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.2.0"
+    version: "0.3.0"
     tags: [roblox, luau, characters, humanoid, animation, npc, pathfinding, gamedev]
 ---
 
@@ -111,60 +111,260 @@ end, true, Enum.KeyCode.G, Enum.KeyCode.ButtonY)
 
 ## 6. PNJ et pathfinding
 
+Le garde ci-dessous est un modèle complet pour tout PNJ qui patrouille et poursuit les joueurs. Il prend **une décision toutes les 0,1 s, y compris pendant la marche**. Un script construit sur `MoveToFinished:Wait()` ne détecte rien tant que le PNJ n'est pas arrivé au point suivant. Ce garde :
+
+- donne sa physique au serveur, ce qui supprime les saccades (`SetNetworkOwner(nil)`, revérifié à chaque tour et après chaque réapparition) ;
+- contourne les murs avec PathfindingService, avec `ComputeAsync` dans un `pcall` et un repli explicite : ligne droite en attendant, puis point de patrouille suivant si un point reste inaccessible ;
+- rappelle `MoveTo` à chaque tour, donc son délai d'environ 8 s ne s'écoule jamais, et saute puis recalcule son chemin s'il reste coincé ;
+- poursuit sous 30 studs et lâche au-delà de 45 : l'écart évite d'hésiter à la limite ;
+- **abandonne une cible inaccessible** (sur un rebord, derrière une grille) quand il ne s'en rapproche plus, puis l'ignore 5 s, au lieu de poursuivre sans fin ;
+- réapparaît après sa mort, et gère autant de gardes que tu veux grâce à CollectionService.
+
 ```lua
--- Script serveur qui fait marcher un PNJ vers un but et recalcule le chemin s'il est bloqué
+-- ServerScriptService/GuardAI (Script)
+-- Chaque garde : un Model avec Humanoid et HumanoidRootPart, le tag CollectionService « Guard »,
+-- et un ObjectValue « PatrolPoints » dont Value pointe vers un Folder de parts (P1, P2, P3…).
+local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
+local Players = game:GetService("Players")
 
-local npc = workspace.NPCs.Guard
-local humanoid = npc:WaitForChild("Humanoid") :: Humanoid
-local root = npc:WaitForChild("HumanoidRootPart") :: BasePart
-root:SetNetworkOwner(nil) -- le serveur simule : pas de saccades quand des joueurs approchent
+local DETECT_RANGE = 30 -- commence la poursuite sous cette distance
+local LOSE_RANGE = 45 -- lâche la cible au-delà
+local CONTACT_RANGE = 4 -- au contact : c'est ici qu'une attaque infligerait ses dégâts, côté serveur
+local PATROL_SPEED = 8
+local CHASE_SPEED = 18 -- au-dessus des 16 d'un joueur, sinon le garde est toujours semé
+local TICK = 0.1 -- une décision toutes les 0,1 s
+local REPATH_INTERVAL = 0.5 -- délai minimal entre deux calculs de chemin
+local GIVE_UP_AFTER = 4 -- secondes sans se rapprocher de la cible, ou sans atteindre un point de patrouille
+local IGNORE_FOR = 5 -- secondes pendant lesquelles une cible abandonnée est ignorée
+local STUCK_AFTER = 1.5 -- secondes sans bouger : saut puis nouveau chemin
+local PATROL_TIMEOUT = 60 -- secondes au plus pour atteindre un point de patrouille
+local RESPAWN_DELAY = 5
 
-local path = PathfindingService:CreatePath({
-	AgentRadius = 2,
-	AgentHeight = 5,
-	AgentCanJump = true,
-	Costs = { Water = 20 }, -- noms de matériaux ou étiquettes de PathfindingModifier
-})
+local function aliveRoot(character: Model?): BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
 
-local function walkTo(goal: Vector3): boolean
-	local ok, err = pcall(function()
-		path:ComputeAsync(root.Position, goal)
-	end)
-	if not ok or path.Status ~= Enum.PathStatus.Success then
-		warn("Échec du calcul de chemin :", err or path.Status)
-		return false
+local function flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+local function patrolPoints(guard: Model): { BasePart }
+	local link = guard:FindFirstChild("PatrolPoints")
+	local folder = if link and link:IsA("ObjectValue") then link.Value else nil
+	local points = {}
+	if folder then
+		for _, child in folder:GetChildren() do
+			if child:IsA("BasePart") then
+				table.insert(points, child)
+			end
+		end
+		table.sort(points, function(a, b) -- P1, P2, P3, P4 (au-delà de 9 points, nomme-les P01, P02…)
+			return a.Name < b.Name
+		end)
+	end
+	return points
+end
+
+local function runGuard(guard: Model, template: Model)
+	local humanoid = guard:WaitForChild("Humanoid") :: Humanoid
+	local root = guard:WaitForChild("HumanoidRootPart") :: BasePart
+	local points = patrolPoints(guard)
+	if #points == 0 then
+		warn(`{guard:GetFullName()} : aucun point de patrouille (ObjectValue « PatrolPoints » manquant ou vide)`)
+		return
 	end
 
-	local blocked = false
-	local blockedConn = path.Blocked:Connect(function()
-		blocked = true
+	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+	local waypoints: { PathWaypoint } = {}
+	local waypointIndex = 1
+	local jumpedAt = 0
+	local goal: Vector3? = nil
+	local lastPathTime = -math.huge
+	local pathFailedSince: number? = nil
+	local lastPosition, lastMoveCheck = root.Position, os.clock()
+
+	local state = "patrol"
+	local patrolIndex = 1
+	local patrolStarted = os.clock()
+	local target: Player? = nil
+	local checkpointTime, checkpointDistance = 0, 0
+	local ignoredUntil: { [Player]: number } = {}
+
+	local blockedConn = path.Blocked:Connect(function(blockedIndex)
+		if blockedIndex >= waypointIndex then
+			waypoints = {} -- un obstacle est apparu sur la suite du chemin : on recalcule
+		end
 	end)
 
-	for _, waypoint in path:GetWaypoints() do
-		if blocked then
-			break
+	local function computePath(to: Vector3)
+		lastPathTime = os.clock()
+		local ok = pcall(path.ComputeAsync, path, root.Position, to)
+		if ok and path.Status == Enum.PathStatus.Success then
+			waypoints, waypointIndex, goal, pathFailedSince = path:GetWaypoints(), 2, to, nil
+		else
+			waypoints, goal = {}, nil
+			pathFailedSince = pathFailedSince or os.clock()
 		end
-		if waypoint.Action == Enum.PathWaypointAction.Jump then
+	end
+
+	local function checkStuck()
+		local now = os.clock()
+		if now - lastMoveCheck < STUCK_AFTER then
+			return
+		end
+		if (root.Position - lastPosition).Magnitude < 1 then
+			humanoid.Jump = true -- coincé contre un mur ou une marche : saute
+			waypoints = {} -- puis recalcule le chemin
+		end
+		lastPosition, lastMoveCheck = root.Position, now
+	end
+
+	-- Un pas vers `to` : suit le chemin calculé, ou marche droit (repli) s'il n'y a pas de chemin.
+	local function stepToward(to: Vector3)
+		local stale = #waypoints == 0 or goal == nil or (goal - to).Magnitude > 4
+		if stale and os.clock() - lastPathTime >= REPATH_INTERVAL then
+			computePath(to)
+		end
+		checkStuck()
+		local waypoint = waypoints[waypointIndex]
+		if waypoint and flatDistance(waypoint.Position, root.Position) < 2.5 then
+			waypointIndex += 1
+			waypoint = waypoints[waypointIndex]
+		end
+		if not waypoint then
+			humanoid:MoveTo(to) -- repli : ligne droite
+			return
+		end
+		if waypoint.Action == Enum.PathWaypointAction.Jump and jumpedAt ~= waypointIndex then
+			jumpedAt = waypointIndex
 			humanoid.Jump = true
 		end
-		humanoid:MoveTo(waypoint.Position)
-		if not humanoid.MoveToFinished:Wait() then
-			blocked = true -- coincé ou délai dépassé
-			break
-		end
+		humanoid:MoveTo(waypoint.Position) -- rappelé à chaque tour : le délai de 8 s de MoveTo ne s'écoule jamais
 	end
-	blockedConn:Disconnect()
 
-	if blocked then
-		return walkTo(goal) -- recalcule ; ajoute une limite d'essais en production
+	local function nearestTarget(): (Player?, number)
+		local best, bestDistance = nil, DETECT_RANGE
+		local now = os.clock()
+		for _, player in Players:GetPlayers() do
+			local r = aliveRoot(player.Character)
+			if r and (ignoredUntil[player] or 0) < now then
+				local distance = (r.Position - root.Position).Magnitude
+				if distance < bestDistance then
+					best, bestDistance = player, distance
+				end
+			end
+		end
+		return best, bestDistance
 	end
-	return true
+
+	local function backToPatrol(ignore: boolean)
+		if ignore and target then
+			ignoredUntil[target] = os.clock() + IGNORE_FOR
+		end
+		state, target = "patrol", nil
+		humanoid.WalkSpeed = PATROL_SPEED
+		waypoints, patrolStarted = {}, os.clock()
+	end
+
+	-- Le serveur simule le garde : plus de saccades quand un joueur s'approche.
+	-- Échoue si HumanoidRootPart est ancrée : elle ne doit pas l'être.
+	local ownerOk, ownerErr = pcall(root.SetNetworkOwner, root, nil)
+	if not ownerOk then
+		warn(`{guard.Name} : propriété réseau impossible à fixer : {ownerErr}`)
+	end
+
+	humanoid.WalkSpeed = PATROL_SPEED
+	while guard.Parent and humanoid.Health > 0 do
+		local readOk, owner = pcall(root.GetNetworkOwner, root)
+		if readOk and owner ~= nil then
+			root:SetNetworkOwner(nil) -- revérifié à chaque tour : le serveur garde la main
+		end
+		local now = os.clock()
+
+		if state == "patrol" then
+			local found, distance = nearestTarget()
+			if found then
+				state, target = "chase", found
+				humanoid.WalkSpeed = CHASE_SPEED
+				waypoints, checkpointTime, checkpointDistance = {}, now, distance
+			end
+		end
+
+		if state == "chase" then
+			local targetRoot = if target and target.Parent then aliveRoot(target.Character) else nil
+			local distance = if targetRoot then (targetRoot.Position - root.Position).Magnitude else math.huge
+			if not targetRoot or distance > LOSE_RANGE then
+				backToPatrol(false) -- cible perdue, morte ou partie
+			elseif distance <= CONTACT_RANGE then
+				checkpointTime, checkpointDistance = now, distance
+				humanoid:MoveTo(targetRoot.Position)
+				-- Attaque ici, avec un délai entre deux coups (voir roblox-networking pour les dégâts côté serveur).
+			elseif now - checkpointTime >= GIVE_UP_AFTER and distance > checkpointDistance - 2 then
+				backToPatrol(true) -- ne se rapproche plus : cible inaccessible, on l'ignore un moment
+			else
+				if now - checkpointTime >= GIVE_UP_AFTER then
+					checkpointTime, checkpointDistance = now, distance
+				end
+				stepToward(targetRoot.Position)
+			end
+		end
+
+		if state == "patrol" then
+			local point = points[patrolIndex]
+			local reached = flatDistance(point.Position, root.Position) < 3
+			local noPath = now - patrolStarted > GIVE_UP_AFTER
+				and pathFailedSince ~= nil
+				and now - pathFailedSince > GIVE_UP_AFTER
+			local unreachable = noPath or now - patrolStarted > PATROL_TIMEOUT
+			if unreachable then
+				warn(`{guard.Name} : {point.Name} inaccessible, passage au point suivant`)
+			end
+			if reached or unreachable then
+				patrolIndex = patrolIndex % #points + 1
+				waypoints, pathFailedSince, patrolStarted = {}, nil, now
+			else
+				stepToward(point.Position)
+			end
+		end
+
+		task.wait(TICK)
+	end
+
+	blockedConn:Disconnect()
+	if guard.Parent and humanoid.Health <= 0 then
+		task.wait(RESPAWN_DELAY)
+		guard:Destroy()
+		local newGuard = template:Clone()
+		newGuard.Parent = workspace
+		task.spawn(runGuard, newGuard, template) -- nouvelle boucle : propriété réseau reprise par le serveur
+	end
+end
+
+for _, guard in CollectionService:GetTagged("Guard") do
+	if guard:IsA("Model") and guard:IsDescendantOf(workspace) then
+		local template = guard:Clone() -- copie intacte, prise avant tout mouvement (Archivable doit rester activé)
+		task.spawn(runGuard, guard, template)
+	end
 end
 ```
 
-- Poursuivre une cible mobile : recalcule le chemin toutes les 0,5 à 1 s, ou marche droit vers la cible avec `MoveTo` quand un raycast montre une ligne de vue dégagée.
-- `PathfindingModifier` (sur des pièces, avec une étiquette utilisée dans `Costs`) et `PathfindingLink` (échelles, téléporteurs, sauts au-dessus de trous) orientent les trajets.
+Mise en place et tests :
+
+- Ajoute le tag `Guard` au modèle (Properties → Tags, ou le Tag Editor), et un `ObjectValue` nommé `PatrolPoints` dont `Value` est le dossier des points (par exemple `workspace.Waypoints`). Ancre les points, et désactive `CanCollide` et `CanQuery` pour qu'ils ne gênent ni le garde ni les raycasts.
+- Le clone de réapparition porte aussi le tag. Si tu ajoutes des gardes en cours de partie, appelle toi-même `runGuard(guard, guard:Clone())` plutôt que d'écouter `GetInstanceAddedSignal`, sinon chaque réapparition lancerait deux boucles.
+- **Animations** : un rig créé avec le Rig Builder n'a pas de script `Animate` et glisse sans bouger les jambes. La méthode courante : lance Play, copie le script `Animate` de ton personnage (avec ses `StringValue`), colle-le dans le garde, et transforme-le en Script serveur (ou règle `RunContext`). Vérifie le résultat en jeu.
+- Vérifie la propriété réseau avec **Studio Settings → Physics → Are Owners Shown** : le garde doit rester de la couleur du serveur quand tu t'approches. Affiche la navigation avec l'option **Show Navigation Mesh** des Studio Settings. Teste à plusieurs avec **Test → Local Server**.
+- Coûts de chemin : `CreatePath({ Costs = { Water = 20 } })` (noms de matériaux ou étiquettes de `PathfindingModifier`). `PathfindingLink` relie des zones (échelles, téléporteurs, sauts au-dessus de trous).
+
+Autres conseils :
+
+- `humanoid:MoveTo(point)` suivi de `MoveToFinished:Wait()` convient pour une marche scriptée simple (une cinématique), pas pour un PNJ qui doit réagir en chemin.
 - Nombreux PNJ : décale leurs mises à jour, réduis le travail quand aucun joueur n'est proche, et envisage un `AnimationController` sans Humanoid complet pour les foules purement décoratives.
 - Les pets qui suivent un joueur ne sont généralement pas des Humanoids. Ce sont des modèles ancrés ou pilotés par `AlignPosition`, décalés par rapport à la pièce racine du propriétaire, mis à jour côté client pour la fluidité ; le serveur ne garde que la liste des pets équipés.
 
@@ -192,5 +392,7 @@ Les fonctions de déplacement côté client (sprint, ruée, double saut) peuvent
 ## 10. Comment répondre
 
 - Branche-toi sur `CharacterAdded` (jamais seulement sur le personnage actuel), et précise si chaque script est côté serveur, côté client, ou dans `StarterCharacterScripts`.
-- Pour les animations, mentionne toujours la propriété de l'asset et la priorité. Pour les PNJ, attribue toujours la propriété réseau au serveur.
+- Pour les animations, mentionne toujours la propriété de l'asset et la priorité. Pour les PNJ, attribue toujours la propriété réseau au serveur, et rappelle qu'un rig du Rig Builder n'a pas de script `Animate`.
+- Pour un PNJ qui patrouille ou poursuit, pars du garde de la section 6 : décisions pendant la marche, repli quand le chemin échoue, abandon d'une cible inaccessible, réapparition. Respecte la demande à la lettre (distance de détection, pas de ligne de vue imposée si l'utilisateur n'en a pas parlé : propose-la en option).
+- Donne une vitesse de poursuite supérieure à celle des joueurs (16 par défaut), sauf si l'utilisateur veut qu'on puisse semer le PNJ, et dis-le.
 - Pour tout ce qui accorde des dégâts, des récompenses ou de la vitesse, garde la décision côté serveur.

@@ -1,10 +1,10 @@
 ---
 name: roblox-networking
-description: "Concevoir une communication client-serveur sécurisée dans Roblox. Couvre le modèle de réplication et les conteneurs répliqués, RemoteEvent, UnreliableRemoteEvent, RemoteFunction, BindableEvent, les attributs comme état répliqué, la validation côté serveur et la limitation de fréquence contre les exploiteurs, ce qui passe ou non par un remote, StreamingEnabled, la latence et la prédiction côté client, MessagingService entre serveurs, les données de TeleportService, et les secrets à garder hors du client. Utilise cette skill dès que l'utilisateur relie un LocalScript à un Script serveur, crée ou déclenche des remotes (FireServer, OnServerEvent, InvokeServer), demande pourquoi un changement fait sur le client n'apparaît pas pour les autres joueurs, s'inquiète des exploiteurs ou de l'anti-triche, ou rencontre des problèmes de « nil côté client » ou d'« infinite yield » dus à la réplication ou au streaming."
+description: "Concevoir une communication client-serveur sécurisée dans Roblox. Couvre le modèle de réplication et les conteneurs répliqués, RemoteEvent, UnreliableRemoteEvent, RemoteFunction, BindableEvent, les attributs comme état répliqué, la validation côté serveur et la limitation de fréquence de chaque remote contre les exploiteurs, la détection des coups au corps à corps, ce qui passe ou non par un remote, StreamingEnabled, la latence et la prédiction côté client, MessagingService entre serveurs, les données de TeleportService, et les secrets à garder hors du client. Utilise cette skill dès que l'utilisateur relie un LocalScript à un Script serveur, crée ou déclenche des remotes (FireServer, OnServerEvent, InvokeServer), demande pourquoi un changement fait sur le client n'apparaît pas pour les autres joueurs, s'inquiète des exploiteurs ou de l'anti-triche, ou rencontre des problèmes de « nil côté client » ou d'« infinite yield » dus à la réplication ou au streaming."
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.2.0"
+    version: "0.3.0"
     tags: [roblox, luau, networking, security, multiplayer, gamedev]
 ---
 
@@ -53,16 +53,82 @@ Applique les six vérifications dans chaque handler `OnServerEvent` et `OnServer
 1. **Identité** : le premier paramètre est le `Player` appelant, fourni par le moteur et impossible à usurper. N'accepte jamais un joueur ou un UserId en argument pour décider qui agit.
 2. **Types** : vérifie chaque argument avec `typeof`. Rejette NaN (`x ~= x`) et l'infini (`math.abs(x) == math.huge`), limite la longueur des chaînes et vérifie la forme des tables. Une Instance peut être n'importe quel objet répliqué ou `nil` : vérifie `IsA` et `IsDescendantOf` le conteneur attendu.
 3. **Autorité** : ce joueur possède-t-il cet objet, ce terrain, ce pet ? Est-il vivant ? La cible est-elle à portée (distance depuis son `HumanoidRootPart`, avec une marge pour la latence) ? L'action est-elle permise dans l'état actuel du jeu ?
-4. **Fréquence** : un délai minimal ou un « token bucket » par joueur sur chaque remote.
+4. **Fréquence** : une limite par joueur sur **chaque** remote, sans exception, avec le module `RemoteGuard` ci-dessous. Même un remote qui semble inoffensif (équiper un outil, ouvrir un menu) peut être spammé pour recréer des objets en boucle ou épuiser les budgets DataStore.
 5. **Le serveur calcule les résultats** : le client envoie une intention (« acheter SpeedUpgrade », « frapper la cible X »), jamais des montants ni des résultats (« donne-moi 500 pièces », « j'ai infligé 100 dégâts »). Le serveur lit les prix, dégâts et récompenses dans sa propre configuration.
-6. **Échouer en silence** : ignore les demandes invalides. Tu peux journaliser ou signaler les récidivistes, mais n'expulse pas à la première anomalie : la latence crée des faux positifs.
+6. **Échouer en silence** : ignore les demandes invalides, et compte-les avec `RemoteGuard.reject` pour repérer les récidivistes dans les logs. N'expulse pas à la première anomalie : la latence crée des faux positifs.
+
+### Le module RemoteGuard : une limite de fréquence pour tous les remotes
+
+```lua
+-- ServerScriptService/RemoteGuard (ModuleScript)
+local Players = game:GetService("Players")
+
+local RemoteGuard = {}
+
+type Bucket = { tokens: number, last: number }
+local buckets: { [Player]: { [string]: Bucket } } = {}
+local rejections: { [Player]: number } = {}
+
+-- « Token bucket » : en moyenne `rate` demandes par seconde, avec des rafales jusqu'à `burst`.
+function RemoteGuard.allow(player: Player, name: string, rate: number, burst: number): boolean
+	local now = os.clock()
+	local perPlayer = buckets[player]
+	if not perPlayer then
+		perPlayer = {}
+		buckets[player] = perPlayer
+	end
+	local bucket = perPlayer[name]
+	if not bucket then
+		bucket = { tokens = burst, last = now }
+		perPlayer[name] = bucket
+	end
+	bucket.tokens = math.min(burst, bucket.tokens + (now - bucket.last) * rate)
+	bucket.last = now
+	if bucket.tokens < 1 then
+		return false
+	end
+	bucket.tokens -= 1
+	return true
+end
+
+-- Compte les demandes refusées : un journal pour repérer les tricheurs, pas une sanction automatique.
+function RemoteGuard.reject(player: Player, reason: string)
+	local count = (rejections[player] or 0) + 1
+	rejections[player] = count
+	if count == 20 or count % 100 == 0 then
+		warn(`{player.Name} ({player.UserId}) : {count} demandes refusées, dernière raison : {reason}`)
+	end
+end
+
+-- Branche un handler derrière la limite de fréquence. Le handler fait ensuite sa propre validation.
+function RemoteGuard.connect(remote: RemoteEvent, rate: number, burst: number, handler: (Player, ...any) -> ())
+	remote.OnServerEvent:Connect(function(player: Player, ...)
+		if not RemoteGuard.allow(player, remote.Name, rate, burst) then
+			RemoteGuard.reject(player, `fréquence de {remote.Name}`)
+			return
+		end
+		handler(player, ...)
+	end)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	buckets[player] = nil
+	rejections[player] = nil
+end)
+
+return RemoteGuard
+```
+
+- Branche **tous** les `RemoteEvent` avec `RemoteGuard.connect`. Pour un `RemoteFunction`, appelle `RemoteGuard.allow` au début de `OnServerInvoke` et renvoie une valeur neutre si la demande est refusée.
+- Choisis `rate` un peu au-dessus de l'usage normal : 5 à 10 par seconde pour une action de combat, 2 à 4 pour un achat ou un équipement, 12 pour des clics.
+- La limite de fréquence ne remplace pas les règles du jeu : la cadence d'une arme (délai entre deux coups) se vérifie en plus, dans le handler.
 
 ### Exemple : handler d'achat validé
 
 ```lua
 -- ServerScriptService/ShopServer (Script)
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local requestPurchase = ReplicatedStorage.Remotes.RequestPurchase :: RemoteEvent
 
@@ -70,21 +136,15 @@ local ITEMS = table.freeze({
 	SpeedUpgrade = { price = 100 },
 	JumpUpgrade = { price = 250 },
 })
-local COOLDOWN = 0.25
-local lastRequest: { [Player]: number } = {}
 
-requestPurchase.OnServerEvent:Connect(function(player: Player, itemId: unknown)
-	local now = os.clock()
-	if now - (lastRequest[player] or 0) < COOLDOWN then
-		return
-	end
-	lastRequest[player] = now
-
+RemoteGuard.connect(requestPurchase, 4, 4, function(player: Player, itemId: unknown)
 	if typeof(itemId) ~= "string" then
+		RemoteGuard.reject(player, "achat : type invalide")
 		return
 	end
 	local item = ITEMS[itemId]
 	if not item then
+		RemoteGuard.reject(player, "achat : objet inconnu")
 		return
 	end
 
@@ -94,10 +154,6 @@ requestPurchase.OnServerEvent:Connect(function(player: Player, itemId: unknown)
 	end
 	player:SetAttribute("Coins", coins - item.price)
 	-- Enregistre l'amélioration dans les données serveur du joueur (voir roblox-datastores).
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	lastRequest[player] = nil
 end)
 ```
 
@@ -126,9 +182,155 @@ Les nouveaux places utilisent le streaming par défaut : un client n'a que les p
 ## 6. Réactivité : latence et prédiction
 
 - Joue le retour (son, animation, changement d'interface, projectile visuel) immédiatement sur le client, envoie l'intention, et laisse le serveur confirmer ou corriger. S'il refuse, annule l'effet visuel.
-- Détection des coups : le client peut lancer un rayon pour choisir une cible et rester réactif, puis le serveur revérifie (ligne de vue, distance, cadence de tir, munitions) avant d'appliquer les dégâts.
+- Détection des coups : le client peut lancer un rayon pour choisir une cible et rester réactif, puis le serveur revérifie (ligne de vue, distance, cadence de tir, munitions) avant d'appliquer les dégâts. Exemple complet ci-dessous.
 - `player:GetNetworkPing()` donne la latence en secondes, utile pour régler les tolérances.
 - N'attends jamais un aller-retour de remote dans du code exécuté à chaque image.
+
+### Exemple : un coup d'épée validé par le serveur
+
+Le client envoie seulement « j'ai frappé ce personnage ». Le serveur décide de tout le reste, avec ses propres positions et sa propre configuration.
+
+```lua
+-- StarterPack/Sword/SwordClient (LocalScript dans le Tool)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local tool = script.Parent
+local meleeHit = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("MeleeHit") :: RemoteEvent
+local player = Players.LocalPlayer
+
+local function rootOf(character: Model?): BasePart?
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function closestEnemyCharacter(range: number): Model?
+	local myRoot = rootOf(player.Character)
+	if not myRoot then
+		return nil
+	end
+	local best, bestDistance = nil, range
+	for _, other in Players:GetPlayers() do
+		local root = if other ~= player then rootOf(other.Character) else nil
+		if root then
+			local distance = (root.Position - myRoot.Position).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = other.Character, distance
+			end
+		end
+	end
+	return best
+end
+
+tool.Activated:Connect(function()
+	-- Joue ici l'animation et le son du coup, tout de suite, pour la réactivité.
+	local target = closestEnemyCharacter(8)
+	if target then
+		meleeHit:FireServer(target) -- une intention : aucune valeur de dégâts
+	end
+end)
+```
+
+```lua
+-- ServerScriptService/CombatServer (Script)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RemoteGuard = require(script.Parent.RemoteGuard)
+
+local meleeHit = ReplicatedStorage.Remotes.MeleeHit :: RemoteEvent
+
+local WEAPONS = table.freeze({ -- clé = nom exact du Tool
+	Sword = { damage = 25, range = 8, cooldown = 0.5 },
+})
+local RANGE_MARGIN = 4 -- studs tolérés en plus pour la latence
+local COOLDOWN_MARGIN = 0.1 -- secondes tolérées en moins, pour ne pas refuser les vrais coups
+local DEBUG = false -- true : affiche la raison de chaque refus pendant les tests
+
+local lastHit: { [Player]: number } = {}
+
+local function refuse(player: Player, reason: string)
+	RemoteGuard.reject(player, reason)
+	if DEBUG then
+		print(`Coup refusé pour {player.Name} : {reason}`)
+	end
+end
+
+local function aliveHumanoid(character: Model?): Humanoid?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return if humanoid and humanoid.Health > 0 then humanoid else nil
+end
+
+-- Ligne de vue sans obstacle solide. Le rayon ignore tous les personnages (un joueur placé
+-- entre les deux ne bloque pas le coup) et les pièces non solides (effets, zones invisibles).
+local function clearLine(from: Vector3, to: Vector3): boolean
+	local ignore = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(ignore, p.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true -- sinon toute pièce avec CanQuery activé bloque, même si CanCollide est désactivé
+	return workspace:Raycast(from, to - from, params) == nil
+end
+
+RemoteGuard.connect(meleeHit, 6, 3, function(attacker: Player, target: unknown)
+	-- Types et identité : la cible doit être le personnage d'un autre joueur.
+	if typeof(target) ~= "Instance" or not target:IsA("Model") then
+		refuse(attacker, "cible invalide")
+		return
+	end
+	local victim = Players:GetPlayerFromCharacter(target)
+	if not victim or victim == attacker then
+		refuse(attacker, "cible invalide")
+		return
+	end
+	-- Ajoute ici tes règles de jeu, par exemple : if victim.Team == attacker.Team then return end
+
+	-- Attaquant vivant, arme équipée (le Tool est dans son personnage), cadence de l'arme.
+	local character = attacker.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	local weapon = tool and WEAPONS[tool.Name]
+	if not aliveHumanoid(character) or not weapon then
+		return -- mort ou désarmé à cause de la latence : fréquent et pas forcément de la triche
+	end
+	local now = os.clock()
+	if now - (lastHit[attacker] or 0) < weapon.cooldown - COOLDOWN_MARGIN then
+		refuse(attacker, "cadence")
+		return
+	end
+
+	-- Portée et obstacles, calculés avec les positions du serveur, jamais avec celles du client.
+	local victimHumanoid = aliveHumanoid(target)
+	local fromRoot = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local toRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not victimHumanoid or not fromRoot or not toRoot then
+		return
+	end
+	if (fromRoot.Position - toRoot.Position).Magnitude > weapon.range + RANGE_MARGIN then
+		refuse(attacker, "distance")
+		return
+	end
+	if not clearLine(fromRoot.Position, toRoot.Position) then
+		refuse(attacker, "obstacle")
+		return
+	end
+
+	lastHit[attacker] = now
+	victimHumanoid:TakeDamage(weapon.damage) -- respecte le ForceField, contrairement à Health -= …
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	lastHit[player] = nil
+end)
+```
+
+- **Ce que cette version n'empêche pas** : un exploiteur contrôle la position de son personnage. Il peut se téléporter près d'une cible, puis frapper à la cadence maximale de l'arme. Seul un contrôle des déplacements côté serveur (section 9) réduit ce risque. Ne promets jamais qu'un exploit est devenu « impossible » : dis ce qui est bloqué et ce qui reste.
+- **Rester jouable** : garde des marges (portée, cadence) pour la latence. Un serveur plus strict que le client refuse de vrais coups, et les joueurs honnêtes le sentent tout de suite. Active `DEBUG` pendant les tests pour voir chaque refus.
+- **Migration** : supprime l'ancien remote qui acceptait des dégâts, ou vide son handler. Sinon les exploiteurs continuent de l'utiliser.
+- Option plus stricte : relier chaque coup à un vrai coup d'épée. Le serveur note l'heure de `tool.Activated` (cet événement se déclenche aussi côté serveur pour un Tool tenu par un joueur), et refuse un coup qui ne suit pas un coup d'épée récent.
 
 ## 7. Secrets et services externes
 
@@ -160,3 +362,6 @@ Les nouveaux places utilisent le streaming par défaut : un client n'a que les p
 - Toute fonctionnalité qui traverse la frontière client-serveur a deux scripts : le client (avec son emplacement) et le handler serveur (avec la validation de la section 3). Nomme le remote et indique où il se trouve.
 - Rends la frontière de confiance explicite : ce que le client envoie, ce que le serveur vérifie, et ce que le serveur décide.
 - Si le code existant de l'utilisateur fait confiance aux valeurs du client, explique l'exploit en une phrase et montre la version corrigée.
+- Branche chaque remote derrière `RemoteGuard` (section 3), y compris ceux que l'utilisateur n'a pas mentionnés mais que ton code ajoute.
+- Sois honnête sur ce qui reste exploitable (téléportation, cadence maximale) et garde la version corrigée jouable pour les joueurs honnêtes (marges de latence).
+- N'affirme pas un comportement du moteur que tu n'as pas vérifié (par exemple l'effet exact de NaN sur `Health`) : dis plutôt que la valeur est refusée. Ne présente pas comme un fait une supposition sur du code que l'utilisateur n'a pas montré.

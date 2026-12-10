@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: minage-sauvegarde-achat-robux
+expected_outcome: |
+  Des scripts complets côté serveur qui sauvegardent pièces, pioches débloquées, pioche équipée et rebirths sans risque d'effacement, gèrent l'achat de pioches sous l'autorité du serveur, et accordent le produit développeur via un ProcessReceipt idempotent qui ne confirme qu'après sauvegarde, avec l'emplacement de chaque script et le réglage d'accès aux API dans Studio.

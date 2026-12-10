@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pnj-garde-patrouille-saccade
+expected_outcome: |
+  Un script serveur complet qui donne la propriété réseau du PNJ au serveur (cause des saccades), utilise PathfindingService pour contourner les murs, gère les échecs et délais de MoveTo, passe de la patrouille à la poursuite sous 30 studs et revient à la patrouille, avec l'emplacement du script.

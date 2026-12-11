@@ -34,6 +34,16 @@ CLOUD_PROVIDER_KEYS = {
     "openrouter",
 }
 
+# Hosted free-tier engines (``engine/free_cloud_engines.py``). Matched by
+# exact engine ID, not substring: "mistral" is also a common *local* model
+# name (``mistral:7b`` on Ollama) and must not be classified as cloud.
+HOSTED_ENGINE_KEYS = {
+    "cerebras",
+    "github_models",
+    "groq",
+    "mistral",
+}
+
 LOCAL_ENGINE_KEYS = {
     # Apple Foundation Models, both the in-process engine and the shim. The
     # Python SDK has no Private Cloud Compute path, so inference is
@@ -60,6 +70,7 @@ API_KEY_ENV_VARS = {
         "Cartesia cloud text-to-speech",
         {"cartesia", "text_to_speech"},
     ),
+    "CEREBRAS_API_KEY": ("Cerebras cloud inference", {"cerebras"}),
     "DEEPSEEK_API_KEY": ("DeepSeek cloud inference", {"deepseek"}),
     "ELEVENLABS_API_KEY": (
         "ElevenLabs cloud text-to-speech",
@@ -71,7 +82,10 @@ API_KEY_ENV_VARS = {
     ),
     "GEMINI_API_KEY": ("Google/Gemini cloud inference", {"google", "gemini"}),
     "GOOGLE_API_KEY": ("Google/Gemini cloud inference", {"google", "gemini"}),
+    "GITHUB_MODELS_API_KEY": ("GitHub Models cloud inference", {"github_models"}),
+    "GROQ_API_KEY": ("Groq cloud inference", {"groq"}),
     "MINIMAX_API_KEY": ("MiniMax cloud inference", {"minimax"}),
+    "MISTRAL_API_KEY": ("Mistral cloud inference", {"mistral"}),
     "OPENAI_API_KEY": ("OpenAI cloud inference", {"openai", "gpt"}),
     "OPENROUTER_API_KEY": ("OpenRouter cloud inference", {"openrouter"}),
     "OPENWEATHERMAP_API_KEY": (
@@ -1755,6 +1769,8 @@ def _is_cloud_value(value: Any) -> bool:
         )
     if not text or text in LOCAL_ENGINE_KEYS:
         return False
+    if text.replace("-", "_") in HOSTED_ENGINE_KEYS:
+        return True
     return any(key in text for key in CLOUD_PROVIDER_KEYS)
 
 

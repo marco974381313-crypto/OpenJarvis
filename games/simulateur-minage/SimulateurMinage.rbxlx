@@ -47,6 +47,11 @@ function Format.multiplier(m: number): string
 	return Format.abbreviate(m)
 end
 
+-- « 1 rebirth », « 3 rebirths ».
+function Format.rebirths(n: number): string
+	return if n == 1 then "1 rebirth" else `{n} rebirths`
+end
+
 return Format
 ]]></ProtectedString>
 				</Properties>
@@ -104,6 +109,45 @@ return {
 				255,
 			},
 			material = "Neon",
+		},
+		{
+			id = "Amethyste",
+			name = "Pioche en améthyste",
+			power = 24,
+			price = 550000,
+			minRebirths = 1,
+			color = {
+				170,
+				100,
+				235,
+			},
+			material = "Glass",
+		},
+		{
+			id = "Rubis",
+			name = "Pioche en rubis",
+			power = 30,
+			price = 7000000,
+			minRebirths = 3,
+			color = {
+				230,
+				50,
+				75,
+			},
+			material = "Glass",
+		},
+		{
+			id = "Meteorite",
+			name = "Pioche en météorite",
+			power = 36,
+			price = 300000000,
+			minRebirths = 6,
+			color = {
+				255,
+				125,
+				40,
+			},
+			material = "CrackedLava",
 		},
 	},
 	rocks = {
@@ -179,6 +223,63 @@ return {
 				110,
 			},
 		},
+		{
+			id = "Amethyste",
+			name = "Améthyste",
+			hp = 6000,
+			coinsPerDamage = 10,
+			minPickaxe = "Amethyste",
+			minRebirths = 1,
+			color = {
+				160,
+				90,
+				225,
+			},
+			material = "Glass",
+			floor = {
+				75,
+				55,
+				100,
+			},
+		},
+		{
+			id = "Rubis",
+			name = "Rubis",
+			hp = 12000,
+			coinsPerDamage = 12,
+			minPickaxe = "Rubis",
+			minRebirths = 3,
+			color = {
+				220,
+				40,
+				65,
+			},
+			material = "Glass",
+			floor = {
+				100,
+				40,
+				50,
+			},
+		},
+		{
+			id = "Meteorite",
+			name = "Météorite",
+			hp = 20000,
+			coinsPerDamage = 15,
+			minPickaxe = "Meteorite",
+			minRebirths = 6,
+			color = {
+				70,
+				50,
+				45,
+			},
+			material = "CrackedLava",
+			floor = {
+				45,
+				35,
+				35,
+			},
+		},
 	},
 	upgrades = {
 		{
@@ -196,7 +297,7 @@ return {
 	},
 	rebirth = {
 		baseCost = 400000,
-		costGrowth = 3.25,
+		costGrowth = 3.5,
 		multiplierGrowth = 2.75,
 	},
 	map = {
@@ -208,7 +309,7 @@ return {
 	},
 	products = {
 		{
-			id = 1834567890,
+			id = 0,
 			coins = 5000,
 			robux = 49,
 			label = "+5 000 pièces",
@@ -233,6 +334,11 @@ local tiers = {}
 for index, pickaxe in Config.pickaxes do
 	pickaxesById[pickaxe.id] = pickaxe
 	tiers[pickaxe.id] = index
+	local previous = Config.pickaxes[index - 1]
+	assert(
+		previous == nil or (pickaxe.minRebirths or 0) >= (previous.minRebirths or 0),
+		`GameConfig : les minRebirths des pioches doivent aller en croissant ({pickaxe.id})`
+	)
 end
 
 local rocksById = {}
@@ -307,13 +413,34 @@ function Rules.maxAffordable(upgrade, level: number, coins: number): (number, nu
 	return k, if k > 0 then Rules.upgradeCost(upgrade, level, k) else 0
 end
 
-function Rules.canMine(pickaxeId: any, rockId: any): boolean
+-- Nombre de rebirths qu'il faut pour acheter une pioche ou miner dans une zone (0 si rien).
+function Rules.rebirthsNeeded(info): number
+	return info.minRebirths or 0
+end
+
+function Rules.unlocked(info, rebirths: number?): boolean
+	return (rebirths or 0) >= Rules.rebirthsNeeded(info)
+end
+
+-- La zone du rocher doit être débloquée par les rebirths, et la pioche doit être assez forte.
+function Rules.canMine(pickaxeId: any, rockId: any, rebirths: number?): boolean
 	local tier = tiers[pickaxeId]
 	local rock = rocksById[rockId]
-	if tier == nil or rock == nil then
+	if tier == nil or rock == nil or not Rules.unlocked(rock, rebirths) then
 		return false
 	end
 	return tier >= (tiers[rock.minPickaxe] or math.huge)
+end
+
+-- Zones que le rebirth n°`rebirth` débloque, pour l'annoncer avant de le faire.
+function Rules.zonesUnlockedAt(rebirth: number): { any }
+	local zones = {}
+	for _, rock in Config.rocks do
+		if Rules.rebirthsNeeded(rock) == rebirth then
+			table.insert(zones, rock)
+		end
+	end
+	return zones
 end
 
 -- Multiplicateur de gains après `rebirths` rebirths : 1, 2.75, 7.56...
@@ -321,7 +448,7 @@ function Rules.multiplier(rebirths: number): number
 	return Config.rebirth.multiplierGrowth ^ rebirths
 end
 
--- Pièces nécessaires pour le prochain rebirth : 150K, 450K, 1.35M...
+-- Pièces nécessaires pour le prochain rebirth : 400K, 1.4M, 4.9M...
 function Rules.rebirthCost(rebirths: number): number
 	return Config.rebirth.baseCost * Config.rebirth.costGrowth ^ rebirths
 end
@@ -385,8 +512,9 @@ local function sanitize(data)
 		data.owned = {}
 	end
 	for id in data.owned do
-		if not Rules.pickaxe(id) then
-			data.owned[id] = nil -- pioche retirée du jeu
+		local pickaxe = Rules.pickaxe(id)
+		if not pickaxe or not Rules.unlocked(pickaxe, data.rebirths) then
+			data.owned[id] = nil -- pioche retirée du jeu, ou impossible avec ce nombre de rebirths
 		end
 	end
 	data.owned[Rules.firstPickaxe().id] = true
@@ -526,7 +654,9 @@ return Economy
 						<string name="Name">Map</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Map (ModuleScript)
 -- Construit la mine au démarrage du serveur : sol, point d'apparition, chemin, puis une zone par type
--- de rocher (sol coloré, panneau, rochers tagués « Rock »). Tout est réglé dans GameConfig.
+-- de rocher (sol coloré, panneau, rochers tagués « Rock »). Les zones qui demandent des rebirths sont
+-- entourées de barrières taguées « ZoneGate » : le script client ZoneGates les ouvre pour les joueurs
+-- qui ont assez de rebirths. Tout est réglé dans GameConfig.
 -- La carte n'existe donc qu'en jeu : en mode édition, le Workspace reste vide.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -534,9 +664,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
 local Rules = require(Shared:WaitForChild("Rules"))
 
 local ROCK_TAG = "Rock"
+local GATE_TAG = "ZoneGate"
+local GATE_HEIGHT = 20 -- assez haut pour qu'on ne saute pas par-dessus, même depuis un panneau
 local GRID_COLUMNS = 4
 local FLOOR_TOP = 0.4 -- hauteur du dessus des sols de zone
 
@@ -615,6 +748,34 @@ local function rock(info, position: Vector3, rng: Random, parent: Instance)
 	p.Parent = parent
 end
 
+-- Quatre murs autour d'une zone. Solides pour tout le monde côté serveur ; chaque client ouvre ceux
+-- des zones que son joueur a débloquées.
+local function gates(info, centerZ: number, parent: Instance)
+	local m = Config.map
+	local walls = {
+		Front = CFrame.new(0, GATE_HEIGHT / 2, centerZ - m.zoneDepth / 2),
+		Back = CFrame.new(0, GATE_HEIGHT / 2, centerZ + m.zoneDepth / 2),
+		Left = CFrame.new(-m.zoneWidth / 2, GATE_HEIGHT / 2, centerZ),
+		Right = CFrame.new(m.zoneWidth / 2, GATE_HEIGHT / 2, centerZ),
+	}
+	for name, cframe in walls do
+		local alongX = name == "Front" or name == "Back"
+		local wall = part({
+			Name = `Gate{name}`,
+			Size = if alongX
+				then Vector3.new(m.zoneWidth + 1, GATE_HEIGHT, 1)
+				else Vector3.new(1, GATE_HEIGHT, m.zoneDepth),
+			CFrame = cframe,
+			Color = Rules.color(info.color),
+			Material = Enum.Material.ForceField,
+			CastShadow = false,
+		})
+		wall:SetAttribute("MinRebirths", Rules.rebirthsNeeded(info))
+		CollectionService:AddTag(wall, GATE_TAG)
+		wall.Parent = parent
+	end
+end
+
 function Map.build()
 	local m = Config.map
 	local folder = Instance.new("Folder")
@@ -668,8 +829,15 @@ function Map.build()
 		floor.Parent = zone
 
 		local needed = Rules.pickaxe(info.minPickaxe)
-		local neededText = if needed then `{needed.name} requise` else ""
-		sign(`Zone {index} : {info.name}\n{neededText}`, Vector3.new(-14, 0, centerZ - m.zoneDepth / 2 - 2), zone)
+		local lines = { `Zone {index} : {info.name}` }
+		if Rules.rebirthsNeeded(info) > 0 then
+			table.insert(lines, `Après {Format.rebirths(Rules.rebirthsNeeded(info))}`)
+			gates(info, centerZ, zone)
+		end
+		if needed then
+			table.insert(lines, `{needed.name} requise`)
+		end
+		sign(table.concat(lines, "\n"), Vector3.new(-14, 0, centerZ - m.zoneDepth / 2 - 2), zone)
 
 		-- Rochers sur une grille légèrement décalée au hasard (graine fixe : la carte est la même à chaque partie).
 		local rng = Random.new(index * 7919)
@@ -696,7 +864,8 @@ return Map
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Mining (ModuleScript)
 -- Le minage est décidé par le serveur : Tool.Activated se déclenche aussi côté serveur quand le joueur
 -- clique, donc le client n'a aucun remote à appeler et ne peut pas annoncer de dégâts ni de gains.
--- Le serveur vérifie le délai entre deux coups, la pioche équipée, la distance et le niveau de pioche.
+-- Le serveur vérifie le délai entre deux coups, la pioche équipée, la distance, le niveau de pioche
+-- et les rebirths demandés par la zone : les barrières des zones ne sont qu'une aide visuelle côté client.
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -704,6 +873,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Economy = require(script.Parent.Economy)
 local PlayerData = require(script.Parent.PlayerData)
@@ -714,7 +884,7 @@ local COOLDOWN = Config.mining.cooldown
 local COOLDOWN_TOLERANCE = 0.05 -- les clics arrivent avec un peu de gigue réseau
 local RANGE = Config.mining.range -- distance au bord du rocher, en studs
 local RESPAWN_SECONDS = Config.mining.respawnSeconds
-local HINT_INTERVAL = 2.5 -- au plus un message « il te faut une meilleure pioche » toutes les 2,5 s
+local HINT_INTERVAL = 2.5 -- au plus un message « il te faut... » toutes les 2,5 s
 
 local lastSwing: { [Player]: number } = {}
 local lastHint: { [Player]: number } = {}
@@ -731,8 +901,9 @@ local function playSwing(tool: Tool)
 	Debris:AddItem(anim, 1)
 end
 
--- Renvoie le meilleur rocher minable à portée, et sinon le rocher à portée qui demande une meilleure pioche.
-local function findTarget(root: BasePart, pickaxeId: string): (BasePart?, BasePart?)
+-- Renvoie le meilleur rocher minable à portée, et sinon le rocher à portée qui demande une meilleure
+-- pioche ou plus de rebirths.
+local function findTarget(root: BasePart, pickaxeId: string, rebirths: number): (BasePart?, BasePart?)
 	local best, bestScore = nil, math.huge
 	local blocked, blockedScore = nil, math.huge
 	local look = root.CFrame.LookVector
@@ -749,7 +920,7 @@ local function findTarget(root: BasePart, pickaxeId: string): (BasePart?, BasePa
 		local flat = Vector3.new(offset.X, 0, offset.Z)
 		local facing = if flat.Magnitude > 0.01 then look:Dot(flat.Unit) else 1
 		local score = distance - facing * 4
-		if Rules.canMine(pickaxeId, rock:GetAttribute("RockType")) then
+		if Rules.canMine(pickaxeId, rock:GetAttribute("RockType"), rebirths) then
 			if score < bestScore then
 				best, bestScore = rock, score
 			end
@@ -776,13 +947,21 @@ local function breakRock(rock: BasePart)
 	end)
 end
 
-local function hint(player: Player, rock: BasePart, now: number)
+local function hint(player: Player, rock: BasePart, rebirths: number, now: number)
 	if now - (lastHint[player] or -math.huge) < HINT_INTERVAL then
 		return
 	end
 	lastHint[player] = now
 	local rockInfo = Rules.rock(rock:GetAttribute("RockType"))
-	local needed = rockInfo and Rules.pickaxe(rockInfo.minPickaxe)
+	if not rockInfo then
+		return
+	end
+	if not Rules.unlocked(rockInfo, rebirths) then
+		local needed = Format.rebirths(Rules.rebirthsNeeded(rockInfo))
+		Remotes.notify(player, `Il te faut {needed} pour miner dans cette zone.`, "warning")
+		return
+	end
+	local needed = Rules.pickaxe(rockInfo.minPickaxe)
 	if needed then
 		Remotes.notify(player, `Il te faut la {string.lower(needed.name)} pour ce rocher.`, "warning")
 	end
@@ -813,10 +992,10 @@ function Mining.swing(player: Player, tool: Tool)
 	lastSwing[player] = now
 	playSwing(tool)
 
-	local rock, blocked = findTarget(root, pickaxe.id)
+	local rock, blocked = findTarget(root, pickaxe.id, data.rebirths)
 	if not rock then
 		if blocked then
-			hint(player, blocked, now)
+			hint(player, blocked, data.rebirths, now)
 		end
 		return
 	end
@@ -1340,6 +1519,9 @@ local Purchases = {}
 -- Ce que donne chaque produit. Les ID viennent de GameConfig.products.
 local PRODUCTS: { [number]: (Player) -> boolean } = {}
 for _, product in Config.products do
+	if product.id <= 0 then
+		continue -- produit pas encore créé dans le Creator Hub
+	end
 	PRODUCTS[product.id] = function(player: Player): boolean
 		return Economy.grant(player, product.coins, "IAP")
 	end
@@ -1523,8 +1705,8 @@ return Remotes
 					<Properties>
 						<string name="Name">Shop</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Shop (ModuleScript)
--- Achat et équipement des pioches, et rebirth. Le client n'envoie que l'identifiant de la pioche :
--- le prix, le solde et ce que le joueur possède sont lus côté serveur.
+-- Achat et équipement des pioches, améliorations et rebirth. Le client n'envoie que l'identifiant :
+-- le prix, le solde, les rebirths et ce que le joueur possède sont lus côté serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -1551,6 +1733,11 @@ local function buyPickaxe(player: Player, pickaxeId: unknown)
 	end
 	local data = PlayerData.get(player)
 	if not data or data.owned[pickaxe.id] then
+		return
+	end
+	if not Rules.unlocked(pickaxe, data.rebirths) then
+		local needed = Format.rebirths(Rules.rebirthsNeeded(pickaxe))
+		Remotes.notify(player, `Il te faut {needed} pour acheter cette pioche.`, "warning")
 		return
 	end
 	if not Economy.trySpend(player, pickaxe.price, "Shop", pickaxe.id) then
@@ -1645,6 +1832,9 @@ local function rebirth(player: Player)
 	PlayerData.saveSoon(player)
 	local multiplier = Format.multiplier(Rules.multiplier(data.rebirths))
 	Remotes.notify(player, `Rebirth n°{data.rebirths} ! Tes gains sont multipliés par {multiplier}.`, "success")
+	for _, zone in Rules.zonesUnlockedAt(data.rebirths) do
+		Remotes.notify(player, `Nouvelle zone débloquée : {zone.name} !`, "success")
+	end
 end
 
 function Shop.start()
@@ -1939,8 +2129,10 @@ local rebirthButton = button({
 }, 30)
 rebirthButton.Parent = menu
 
+-- Un ID de produit à 0 veut dire « pas encore créé dans le Creator Hub » : le bouton est caché,
+-- sinon Roblox afficherait une erreur au clic.
 local product = Config.products[1]
-if product then
+if product and product.id > 0 then
 	local robuxButton = button({
 		Name = "BuyCoins",
 		LayoutOrder = 4,
@@ -2031,16 +2223,37 @@ local function makePanel(name: string, title: string, aspect: number)
 	return frame, content
 end
 
--- Boutique : une ligne par pioche, puis une par amélioration, dans l'ordre de GameConfig.
+-- Boutique : les améliorations en haut, puis une ligne par pioche, dans l'ordre de GameConfig.
+-- La liste défile, et chaque ligne garde la même hauteur quel que soit le nombre de pioches.
 local shopPanel, shopContent = makePanel("ShopPanel", "Boutique", 1.35)
-create("UIListLayout", { Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
+local SHOP_ROW = 0.175 -- hauteur d'une ligne, en fraction de la partie visible de la liste
+local SHOP_GAP = 0.025
+local shopRowCount = #Config.pickaxes + #(Config.upgrades or {})
+local shopCanvas = math.max(shopRowCount * SHOP_ROW + (shopRowCount - 1) * SHOP_GAP, 1)
+-- Dans un ScrollingFrame, les tailles en échelle se rapportent au canevas : on les divise par sa hauteur.
+local SHOP_ROW_SIZE = UDim2.fromScale(1, SHOP_ROW / shopCanvas)
+local shopList = create("ScrollingFrame", {
+	Name = "List",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.fromScale(0, shopCanvas),
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ScrollBarThickness = 6,
+	ScrollBarImageColor3 = COLORS.muted,
+	VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+}, {
+	create("UIListLayout", { Padding = UDim.new(SHOP_GAP / shopCanvas, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+shopList.Parent = shopContent
+local upgradeCount = #(Config.upgrades or {})
 
 local rowButtons: { [string]: TextButton } = {}
 for index, pickaxe in Config.pickaxes do
 	local row = create("Frame", {
 		Name = pickaxe.id,
-		LayoutOrder = index,
-		Size = UDim2.fromScale(1, 0.175),
+		LayoutOrder = upgradeCount + index,
+		Size = SHOP_ROW_SIZE,
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local swatch = create("Frame", {
@@ -2084,7 +2297,7 @@ for index, pickaxe in Config.pickaxes do
 	if index == 1 then
 		firstButtons[shopPanel] = action
 	end
-	row.Parent = shopContent
+	row.Parent = shopList
 end
 
 type UpgradeRow = { name: TextLabel, info: TextLabel, plusOne: TextButton, max: TextButton }
@@ -2092,8 +2305,8 @@ local upgradeRows: { [string]: UpgradeRow } = {}
 for index, upgrade in Config.upgrades or {} do
 	local row = create("Frame", {
 		Name = upgrade.id,
-		LayoutOrder = #Config.pickaxes + index,
-		Size = UDim2.fromScale(1, 0.175),
+		LayoutOrder = index,
+		Size = SHOP_ROW_SIZE,
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local icon = text({
@@ -2146,7 +2359,10 @@ for index, upgrade in Config.upgrades or {} do
 		requestUpgrade:FireServer(upgrade.id, "max")
 	end)
 	upgradeRows[upgrade.id] = { name = nameLabel, info = infoLabel, plusOne = plusOne, max = maxButton }
-	row.Parent = shopContent
+	if index == 1 then
+		firstButtons[shopPanel] = plusOne -- première ligne de la liste, pour la manette
+	end
+	row.Parent = shopList
 end
 
 -- Fenêtre de rebirth.
@@ -2284,6 +2500,9 @@ local function render()
 		elseif owned[pickaxe.id] then
 			action.Text = "Équiper"
 			action.BackgroundColor3 = COLORS.blue
+		elseif not Rules.unlocked(pickaxe, rebirths) then
+			action.Text = `{Format.rebirths(Rules.rebirthsNeeded(pickaxe))} requis`
+			action.BackgroundColor3 = COLORS.grey
 		elseif coins >= pickaxe.price then
 			action.Text = `Acheter : {Format.abbreviate(pickaxe.price)}`
 			action.BackgroundColor3 = COLORS.green
@@ -2327,8 +2546,13 @@ local function render()
 	end
 
 	local nextMultiplier = Format.multiplier(Rules.multiplier(rebirths + 1))
+	local newZones = {}
+	for _, zone in Rules.zonesUnlockedAt(rebirths + 1) do
+		table.insert(newZones, zone.name)
+	end
 	rebirthInfo.Text = `Rebirth n°{rebirths + 1}\nPrix : {Format.abbreviate(cost)} pièces\n`
 		.. `Gains : ×{nextMultiplier} au lieu de ×{Format.multiplier(multiplier)}\n`
+		.. (if #newZones > 0 then `Débloque la zone {table.concat(newZones, ", ")} !\n` else "")
 		.. "Tes pièces, tes pioches et tes améliorations repartent de zéro."
 	if ready then
 		rebirthConfirm.Text = "Faire un rebirth"
@@ -2398,8 +2622,8 @@ screen.Parent = playerGui -- en dernier : l'interface apparaît d'un coup, déj�
 					<Properties>
 						<string name="Name">RockLabels</string>
 						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/RockLabels (LocalScript)
--- Affiche au-dessus de chaque rocher son nom, ses points de vie, et la pioche requise si la pioche
--- équipée ne suffit pas. Le serveur ne pose que des attributs (Hp, MaxHp, Broken, RockType) ;
+-- Affiche au-dessus de chaque rocher son nom, ses points de vie, et ce qui manque pour le miner :
+-- des rebirths si sa zone est verrouillée, sinon une meilleure pioche. Le serveur ne pose que des attributs (Hp, MaxHp, Broken, RockType) ;
 -- les étiquettes sont créées ici, côté client. Marche aussi avec StreamingEnabled : les rochers qui
 -- arrivent ou repartent sont suivis par leurs tags.
 local CollectionService = game:GetService("CollectionService")
@@ -2499,9 +2723,13 @@ local function attach(instance: Instance)
 		fillTween:Play()
 		hpLabel.Text = `{Format.abbreviate(math.ceil(hp))} / {Format.abbreviate(maxHp)}`
 
-		if Rules.canMine(player:GetAttribute("Equipped"), info.id) then
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		if Rules.canMine(player:GetAttribute("Equipped"), info.id, rebirths) then
 			nameLabel.Text = info.name
 			nameLabel.TextColor3 = OK_COLOR
+		elseif not Rules.unlocked(info, rebirths) then
+			nameLabel.Text = `{info.name} · {Format.rebirths(Rules.rebirthsNeeded(info))} requis`
+			nameLabel.TextColor3 = LOCKED_COLOR
 		else
 			local needed = Rules.pickaxe(info.minPickaxe)
 			nameLabel.Text = if needed then `{info.name} · {needed.name} requise` else info.name
@@ -2527,12 +2755,56 @@ end
 CollectionService:GetInstanceAddedSignal(ROCK_TAG):Connect(attach)
 CollectionService:GetInstanceRemovedSignal(ROCK_TAG):Connect(detach)
 
--- Changer de pioche change les rochers « verrouillés ».
-player:GetAttributeChangedSignal("Equipped"):Connect(function()
+-- Changer de pioche ou faire un rebirth change les rochers « verrouillés ».
+local function updateAll()
 	for _, label in labels do
 		label.update()
 	end
-end)
+end
+player:GetAttributeChangedSignal("Equipped"):Connect(updateAll)
+player:GetAttributeChangedSignal("Rebirths"):Connect(updateAll)
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="LocalScript" referent="RBX00000000000000000000000000000019">
+					<Properties>
+						<string name="Name">ZoneGates</string>
+						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/ZoneGates (LocalScript)
+-- Ouvre, pour ce joueur seulement, les barrières des zones qu'il a débloquées avec ses rebirths.
+-- Côté serveur, les barrières restent solides pour tout le monde. Ce script les rend traversables et
+-- invisibles chez ce joueur : son personnage est simulé par son propre client, donc il passe, et les
+-- autres joueurs restent bloqués chez eux. Un tricheur pourrait ouvrir les barrières chez lui, mais le
+-- serveur refuse quand même le minage dans une zone verrouillée (Mining vérifie les rebirths).
+-- Marche aussi avec StreamingEnabled : les barrières qui arrivent sont suivies par leur tag.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+local GATE_TAG = "ZoneGate"
+
+local function update(gate: Instance)
+	if not gate:IsA("BasePart") then
+		return
+	end
+	local needed = gate:GetAttribute("MinRebirths")
+	local rebirths = player:GetAttribute("Rebirths")
+	-- Tant que les données ne sont pas chargées, Rebirths vaut nil : la barrière reste fermée.
+	local open = type(needed) == "number" and type(rebirths) == "number" and rebirths >= needed
+	gate.CanCollide = not open
+	gate.CanQuery = not open
+	gate.LocalTransparencyModifier = if open then 1 else 0 -- ne touche pas à Transparency, réglée par le serveur
+end
+
+local function updateAll()
+	for _, gate in CollectionService:GetTagged(GATE_TAG) do
+		update(gate)
+	end
+end
+
+CollectionService:GetInstanceAddedSignal(GATE_TAG):Connect(update)
+player:GetAttributeChangedSignal("Rebirths"):Connect(updateAll)
+updateAll()
 ]]></ProtectedString>
 					</Properties>
 				</Item>

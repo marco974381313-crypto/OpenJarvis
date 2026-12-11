@@ -261,8 +261,10 @@ local rebirthButton = button({
 }, 30)
 rebirthButton.Parent = menu
 
+-- Un ID de produit à 0 veut dire « pas encore créé dans le Creator Hub » : le bouton est caché,
+-- sinon Roblox afficherait une erreur au clic.
 local product = Config.products[1]
-if product then
+if product and product.id > 0 then
 	local robuxButton = button({
 		Name = "BuyCoins",
 		LayoutOrder = 4,
@@ -353,16 +355,37 @@ local function makePanel(name: string, title: string, aspect: number)
 	return frame, content
 end
 
--- Boutique : une ligne par pioche, puis une par amélioration, dans l'ordre de GameConfig.
+-- Boutique : les améliorations en haut, puis une ligne par pioche, dans l'ordre de GameConfig.
+-- La liste défile, et chaque ligne garde la même hauteur quel que soit le nombre de pioches.
 local shopPanel, shopContent = makePanel("ShopPanel", "Boutique", 1.35)
-create("UIListLayout", { Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
+local SHOP_ROW = 0.175 -- hauteur d'une ligne, en fraction de la partie visible de la liste
+local SHOP_GAP = 0.025
+local shopRowCount = #Config.pickaxes + #(Config.upgrades or {})
+local shopCanvas = math.max(shopRowCount * SHOP_ROW + (shopRowCount - 1) * SHOP_GAP, 1)
+-- Dans un ScrollingFrame, les tailles en échelle se rapportent au canevas : on les divise par sa hauteur.
+local SHOP_ROW_SIZE = UDim2.fromScale(1, SHOP_ROW / shopCanvas)
+local shopList = create("ScrollingFrame", {
+	Name = "List",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.fromScale(0, shopCanvas),
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ScrollBarThickness = 6,
+	ScrollBarImageColor3 = COLORS.muted,
+	VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+}, {
+	create("UIListLayout", { Padding = UDim.new(SHOP_GAP / shopCanvas, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+shopList.Parent = shopContent
+local upgradeCount = #(Config.upgrades or {})
 
 local rowButtons: { [string]: TextButton } = {}
 for index, pickaxe in Config.pickaxes do
 	local row = create("Frame", {
 		Name = pickaxe.id,
-		LayoutOrder = index,
-		Size = UDim2.fromScale(1, 0.175),
+		LayoutOrder = upgradeCount + index,
+		Size = SHOP_ROW_SIZE,
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local swatch = create("Frame", {
@@ -406,7 +429,7 @@ for index, pickaxe in Config.pickaxes do
 	if index == 1 then
 		firstButtons[shopPanel] = action
 	end
-	row.Parent = shopContent
+	row.Parent = shopList
 end
 
 type UpgradeRow = { name: TextLabel, info: TextLabel, plusOne: TextButton, max: TextButton }
@@ -414,8 +437,8 @@ local upgradeRows: { [string]: UpgradeRow } = {}
 for index, upgrade in Config.upgrades or {} do
 	local row = create("Frame", {
 		Name = upgrade.id,
-		LayoutOrder = #Config.pickaxes + index,
-		Size = UDim2.fromScale(1, 0.175),
+		LayoutOrder = index,
+		Size = SHOP_ROW_SIZE,
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local icon = text({
@@ -468,7 +491,10 @@ for index, upgrade in Config.upgrades or {} do
 		requestUpgrade:FireServer(upgrade.id, "max")
 	end)
 	upgradeRows[upgrade.id] = { name = nameLabel, info = infoLabel, plusOne = plusOne, max = maxButton }
-	row.Parent = shopContent
+	if index == 1 then
+		firstButtons[shopPanel] = plusOne -- première ligne de la liste, pour la manette
+	end
+	row.Parent = shopList
 end
 
 -- Fenêtre de rebirth.
@@ -606,6 +632,9 @@ local function render()
 		elseif owned[pickaxe.id] then
 			action.Text = "Équiper"
 			action.BackgroundColor3 = COLORS.blue
+		elseif not Rules.unlocked(pickaxe, rebirths) then
+			action.Text = `{Format.rebirths(Rules.rebirthsNeeded(pickaxe))} requis`
+			action.BackgroundColor3 = COLORS.grey
 		elseif coins >= pickaxe.price then
 			action.Text = `Acheter : {Format.abbreviate(pickaxe.price)}`
 			action.BackgroundColor3 = COLORS.green
@@ -649,8 +678,13 @@ local function render()
 	end
 
 	local nextMultiplier = Format.multiplier(Rules.multiplier(rebirths + 1))
+	local newZones = {}
+	for _, zone in Rules.zonesUnlockedAt(rebirths + 1) do
+		table.insert(newZones, zone.name)
+	end
 	rebirthInfo.Text = `Rebirth n°{rebirths + 1}\nPrix : {Format.abbreviate(cost)} pièces\n`
 		.. `Gains : ×{nextMultiplier} au lieu de ×{Format.multiplier(multiplier)}\n`
+		.. (if #newZones > 0 then `Débloque la zone {table.concat(newZones, ", ")} !\n` else "")
 		.. "Tes pièces, tes pioches et tes améliorations repartent de zéro."
 	if ready then
 		rebirthConfirm.Text = "Faire un rebirth"

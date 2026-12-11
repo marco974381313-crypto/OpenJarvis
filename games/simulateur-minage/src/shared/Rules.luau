@@ -10,6 +10,11 @@ local tiers = {}
 for index, pickaxe in Config.pickaxes do
 	pickaxesById[pickaxe.id] = pickaxe
 	tiers[pickaxe.id] = index
+	local previous = Config.pickaxes[index - 1]
+	assert(
+		previous == nil or (pickaxe.minRebirths or 0) >= (previous.minRebirths or 0),
+		`GameConfig : les minRebirths des pioches doivent aller en croissant ({pickaxe.id})`
+	)
 end
 
 local rocksById = {}
@@ -84,13 +89,34 @@ function Rules.maxAffordable(upgrade, level: number, coins: number): (number, nu
 	return k, if k > 0 then Rules.upgradeCost(upgrade, level, k) else 0
 end
 
-function Rules.canMine(pickaxeId: any, rockId: any): boolean
+-- Nombre de rebirths qu'il faut pour acheter une pioche ou miner dans une zone (0 si rien).
+function Rules.rebirthsNeeded(info): number
+	return info.minRebirths or 0
+end
+
+function Rules.unlocked(info, rebirths: number?): boolean
+	return (rebirths or 0) >= Rules.rebirthsNeeded(info)
+end
+
+-- La zone du rocher doit être débloquée par les rebirths, et la pioche doit être assez forte.
+function Rules.canMine(pickaxeId: any, rockId: any, rebirths: number?): boolean
 	local tier = tiers[pickaxeId]
 	local rock = rocksById[rockId]
-	if tier == nil or rock == nil then
+	if tier == nil or rock == nil or not Rules.unlocked(rock, rebirths) then
 		return false
 	end
 	return tier >= (tiers[rock.minPickaxe] or math.huge)
+end
+
+-- Zones que le rebirth n°`rebirth` débloque, pour l'annoncer avant de le faire.
+function Rules.zonesUnlockedAt(rebirth: number): { any }
+	local zones = {}
+	for _, rock in Config.rocks do
+		if Rules.rebirthsNeeded(rock) == rebirth then
+			table.insert(zones, rock)
+		end
+	end
+	return zones
 end
 
 -- Multiplicateur de gains après `rebirths` rebirths : 1, 2.75, 7.56...
@@ -98,7 +124,7 @@ function Rules.multiplier(rebirths: number): number
 	return Config.rebirth.multiplierGrowth ^ rebirths
 end
 
--- Pièces nécessaires pour le prochain rebirth : 150K, 450K, 1.35M...
+-- Pièces nécessaires pour le prochain rebirth : 400K, 1.4M, 4.9M...
 function Rules.rebirthCost(rebirths: number): number
 	return Config.rebirth.baseCost * Config.rebirth.costGrowth ^ rebirths
 end

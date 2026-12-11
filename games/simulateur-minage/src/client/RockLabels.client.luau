@@ -1,6 +1,6 @@
 -- StarterPlayer/StarterPlayerScripts/Client/RockLabels (LocalScript)
--- Affiche au-dessus de chaque rocher son nom, ses points de vie, et la pioche requise si la pioche
--- équipée ne suffit pas. Le serveur ne pose que des attributs (Hp, MaxHp, Broken, RockType) ;
+-- Affiche au-dessus de chaque rocher son nom, ses points de vie, et ce qui manque pour le miner :
+-- des rebirths si sa zone est verrouillée, sinon une meilleure pioche. Le serveur ne pose que des attributs (Hp, MaxHp, Broken, RockType) ;
 -- les étiquettes sont créées ici, côté client. Marche aussi avec StreamingEnabled : les rochers qui
 -- arrivent ou repartent sont suivis par leurs tags.
 local CollectionService = game:GetService("CollectionService")
@@ -100,9 +100,13 @@ local function attach(instance: Instance)
 		fillTween:Play()
 		hpLabel.Text = `{Format.abbreviate(math.ceil(hp))} / {Format.abbreviate(maxHp)}`
 
-		if Rules.canMine(player:GetAttribute("Equipped"), info.id) then
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		if Rules.canMine(player:GetAttribute("Equipped"), info.id, rebirths) then
 			nameLabel.Text = info.name
 			nameLabel.TextColor3 = OK_COLOR
+		elseif not Rules.unlocked(info, rebirths) then
+			nameLabel.Text = `{info.name} · {Format.rebirths(Rules.rebirthsNeeded(info))} requis`
+			nameLabel.TextColor3 = LOCKED_COLOR
 		else
 			local needed = Rules.pickaxe(info.minPickaxe)
 			nameLabel.Text = if needed then `{info.name} · {needed.name} requise` else info.name
@@ -128,9 +132,11 @@ end
 CollectionService:GetInstanceAddedSignal(ROCK_TAG):Connect(attach)
 CollectionService:GetInstanceRemovedSignal(ROCK_TAG):Connect(detach)
 
--- Changer de pioche change les rochers « verrouillés ».
-player:GetAttributeChangedSignal("Equipped"):Connect(function()
+-- Changer de pioche ou faire un rebirth change les rochers « verrouillés ».
+local function updateAll()
 	for _, label in labels do
 		label.update()
 	end
-end)
+end
+player:GetAttributeChangedSignal("Equipped"):Connect(updateAll)
+player:GetAttributeChangedSignal("Rebirths"):Connect(updateAll)

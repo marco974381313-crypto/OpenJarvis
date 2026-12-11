@@ -3,21 +3,27 @@
     { "id": "Bois", "name": "Pioche en bois", "power": 1, "price": 0, "color": [150, 105, 60], "material": "Wood" },
     { "id": "Pierre", "name": "Pioche en pierre", "power": 3, "price": 25, "color": [150, 150, 155], "material": "Slate" },
     { "id": "Fer", "name": "Pioche en fer", "power": 8, "price": 750, "color": [205, 210, 220], "material": "Metal" },
-    { "id": "Diamant", "name": "Pioche en diamant", "power": 20, "price": 7500, "color": [90, 225, 255], "material": "Neon" }
+    { "id": "Diamant", "name": "Pioche en diamant", "power": 20, "price": 7500, "color": [90, 225, 255], "material": "Neon" },
+    { "id": "Amethyste", "name": "Pioche en améthyste", "power": 24, "price": 550000, "minRebirths": 1, "color": [170, 100, 235], "material": "Glass" },
+    { "id": "Rubis", "name": "Pioche en rubis", "power": 30, "price": 7000000, "minRebirths": 3, "color": [230, 50, 75], "material": "Glass" },
+    { "id": "Meteorite", "name": "Pioche en météorite", "power": 36, "price": 300000000, "minRebirths": 6, "color": [255, 125, 40], "material": "CrackedLava" }
   ],
   "rocks": [
     { "id": "Pierre", "name": "Pierre", "hp": 12, "coinsPerDamage": 1, "minPickaxe": "Bois", "color": [140, 140, 145], "material": "Slate", "floor": [105, 105, 110] },
     { "id": "Charbon", "name": "Charbon", "hp": 40, "coinsPerDamage": 2, "minPickaxe": "Pierre", "color": [45, 45, 50], "material": "Slate", "floor": [80, 75, 75] },
     { "id": "Fer", "name": "Minerai de fer", "hp": 200, "coinsPerDamage": 4, "minPickaxe": "Fer", "color": [180, 115, 80], "material": "Slate", "floor": [120, 85, 65] },
-    { "id": "Diamant", "name": "Diamant", "hp": 2500, "coinsPerDamage": 8, "minPickaxe": "Diamant", "color": [110, 225, 255], "material": "Glass", "floor": [60, 80, 110] }
+    { "id": "Diamant", "name": "Diamant", "hp": 2500, "coinsPerDamage": 8, "minPickaxe": "Diamant", "color": [110, 225, 255], "material": "Glass", "floor": [60, 80, 110] },
+    { "id": "Amethyste", "name": "Améthyste", "hp": 6000, "coinsPerDamage": 10, "minPickaxe": "Amethyste", "minRebirths": 1, "color": [160, 90, 225], "material": "Glass", "floor": [75, 55, 100] },
+    { "id": "Rubis", "name": "Rubis", "hp": 12000, "coinsPerDamage": 12, "minPickaxe": "Rubis", "minRebirths": 3, "color": [220, 40, 65], "material": "Glass", "floor": [100, 40, 50] },
+    { "id": "Meteorite", "name": "Météorite", "hp": 20000, "coinsPerDamage": 15, "minPickaxe": "Meteorite", "minRebirths": 6, "color": [70, 50, 45], "material": "CrackedLava", "floor": [45, 35, 35] }
   ],
   "upgrades": [
     { "id": "Force", "name": "Force de frappe", "bonusPerLevel": 0.25, "baseCost": 10, "growth": 1.15 }
   ],
   "mining": { "cooldown": 0.4, "range": 6, "respawnSeconds": 6 },
-  "rebirth": { "baseCost": 400000, "costGrowth": 3.25, "multiplierGrowth": 2.75 },
+  "rebirth": { "baseCost": 400000, "costGrowth": 3.5, "multiplierGrowth": 2.75 },
   "map": { "firstZoneZ": 50, "zoneSpacing": 56, "zoneWidth": 64, "zoneDepth": 44, "rocksPerZone": 12 },
   "products": [
-    { "id": 1834567890, "coins": 5000, "robux": 49, "label": "+5 000 pièces" }
+    { "id": 0, "coins": 5000, "robux": 49, "label": "+5 000 pièces" }
   ]
 }

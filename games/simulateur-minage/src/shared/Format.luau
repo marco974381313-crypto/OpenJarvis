@@ -35,4 +35,9 @@ function Format.multiplier(m: number): string
 	return Format.abbreviate(m)
 end
 
+-- « 1 rebirth », « 3 rebirths ».
+function Format.rebirths(n: number): string
+	return if n == 1 then "1 rebirth" else `{n} rebirths`
+end
+
 return Format

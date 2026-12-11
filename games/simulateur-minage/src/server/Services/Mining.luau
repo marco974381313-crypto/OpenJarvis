@@ -1,7 +1,8 @@
 -- ServerScriptService/Server/Services/Mining (ModuleScript)
 -- Le minage est décidé par le serveur : Tool.Activated se déclenche aussi côté serveur quand le joueur
 -- clique, donc le client n'a aucun remote à appeler et ne peut pas annoncer de dégâts ni de gains.
--- Le serveur vérifie le délai entre deux coups, la pioche équipée, la distance et le niveau de pioche.
+-- Le serveur vérifie le délai entre deux coups, la pioche équipée, la distance, le niveau de pioche
+-- et les rebirths demandés par la zone : les barrières des zones ne sont qu'une aide visuelle côté client.
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -9,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Economy = require(script.Parent.Economy)
 local PlayerData = require(script.Parent.PlayerData)
@@ -19,7 +21,7 @@ local COOLDOWN = Config.mining.cooldown
 local COOLDOWN_TOLERANCE = 0.05 -- les clics arrivent avec un peu de gigue réseau
 local RANGE = Config.mining.range -- distance au bord du rocher, en studs
 local RESPAWN_SECONDS = Config.mining.respawnSeconds
-local HINT_INTERVAL = 2.5 -- au plus un message « il te faut une meilleure pioche » toutes les 2,5 s
+local HINT_INTERVAL = 2.5 -- au plus un message « il te faut... » toutes les 2,5 s
 
 local lastSwing: { [Player]: number } = {}
 local lastHint: { [Player]: number } = {}
@@ -36,8 +38,9 @@ local function playSwing(tool: Tool)
 	Debris:AddItem(anim, 1)
 end
 
--- Renvoie le meilleur rocher minable à portée, et sinon le rocher à portée qui demande une meilleure pioche.
-local function findTarget(root: BasePart, pickaxeId: string): (BasePart?, BasePart?)
+-- Renvoie le meilleur rocher minable à portée, et sinon le rocher à portée qui demande une meilleure
+-- pioche ou plus de rebirths.
+local function findTarget(root: BasePart, pickaxeId: string, rebirths: number): (BasePart?, BasePart?)
 	local best, bestScore = nil, math.huge
 	local blocked, blockedScore = nil, math.huge
 	local look = root.CFrame.LookVector
@@ -54,7 +57,7 @@ local function findTarget(root: BasePart, pickaxeId: string): (BasePart?, BasePa
 		local flat = Vector3.new(offset.X, 0, offset.Z)
 		local facing = if flat.Magnitude > 0.01 then look:Dot(flat.Unit) else 1
 		local score = distance - facing * 4
-		if Rules.canMine(pickaxeId, rock:GetAttribute("RockType")) then
+		if Rules.canMine(pickaxeId, rock:GetAttribute("RockType"), rebirths) then
 			if score < bestScore then
 				best, bestScore = rock, score
 			end
@@ -81,13 +84,21 @@ local function breakRock(rock: BasePart)
 	end)
 end
 
-local function hint(player: Player, rock: BasePart, now: number)
+local function hint(player: Player, rock: BasePart, rebirths: number, now: number)
 	if now - (lastHint[player] or -math.huge) < HINT_INTERVAL then
 		return
 	end
 	lastHint[player] = now
 	local rockInfo = Rules.rock(rock:GetAttribute("RockType"))
-	local needed = rockInfo and Rules.pickaxe(rockInfo.minPickaxe)
+	if not rockInfo then
+		return
+	end
+	if not Rules.unlocked(rockInfo, rebirths) then
+		local needed = Format.rebirths(Rules.rebirthsNeeded(rockInfo))
+		Remotes.notify(player, `Il te faut {needed} pour miner dans cette zone.`, "warning")
+		return
+	end
+	local needed = Rules.pickaxe(rockInfo.minPickaxe)
 	if needed then
 		Remotes.notify(player, `Il te faut la {string.lower(needed.name)} pour ce rocher.`, "warning")
 	end
@@ -118,10 +129,10 @@ function Mining.swing(player: Player, tool: Tool)
 	lastSwing[player] = now
 	playSwing(tool)
 
-	local rock, blocked = findTarget(root, pickaxe.id)
+	local rock, blocked = findTarget(root, pickaxe.id, data.rebirths)
 	if not rock then
 		if blocked then
-			hint(player, blocked, now)
+			hint(player, blocked, data.rebirths, now)
 		end
 		return
 	end

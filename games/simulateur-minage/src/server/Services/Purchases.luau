@@ -18,6 +18,9 @@ local Purchases = {}
 -- Ce que donne chaque produit. Les ID viennent de GameConfig.products.
 local PRODUCTS: { [number]: (Player) -> boolean } = {}
 for _, product in Config.products do
+	if product.id <= 0 then
+		continue -- produit pas encore créé dans le Creator Hub
+	end
 	PRODUCTS[product.id] = function(player: Player): boolean
 		return Economy.grant(player, product.coins, "IAP")
 	end

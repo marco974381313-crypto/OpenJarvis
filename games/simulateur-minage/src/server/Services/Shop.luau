@@ -1,6 +1,6 @@
 -- ServerScriptService/Server/Services/Shop (ModuleScript)
--- Achat et équipement des pioches, et rebirth. Le client n'envoie que l'identifiant de la pioche :
--- le prix, le solde et ce que le joueur possède sont lus côté serveur.
+-- Achat et équipement des pioches, améliorations et rebirth. Le client n'envoie que l'identifiant :
+-- le prix, le solde, les rebirths et ce que le joueur possède sont lus côté serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -27,6 +27,11 @@ local function buyPickaxe(player: Player, pickaxeId: unknown)
 	end
 	local data = PlayerData.get(player)
 	if not data or data.owned[pickaxe.id] then
+		return
+	end
+	if not Rules.unlocked(pickaxe, data.rebirths) then
+		local needed = Format.rebirths(Rules.rebirthsNeeded(pickaxe))
+		Remotes.notify(player, `Il te faut {needed} pour acheter cette pioche.`, "warning")
 		return
 	end
 	if not Economy.trySpend(player, pickaxe.price, "Shop", pickaxe.id) then
@@ -121,6 +126,9 @@ local function rebirth(player: Player)
 	PlayerData.saveSoon(player)
 	local multiplier = Format.multiplier(Rules.multiplier(data.rebirths))
 	Remotes.notify(player, `Rebirth n°{data.rebirths} ! Tes gains sont multipliés par {multiplier}.`, "success")
+	for _, zone in Rules.zonesUnlockedAt(data.rebirths) do
+		Remotes.notify(player, `Nouvelle zone débloquée : {zone.name} !`, "success")
+	end
 end
 
 function Shop.start()

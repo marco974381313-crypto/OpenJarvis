@@ -1,6 +1,8 @@
 -- ServerScriptService/Server/Services/Map (ModuleScript)
 -- Construit la mine au démarrage du serveur : sol, point d'apparition, chemin, puis une zone par type
--- de rocher (sol coloré, panneau, rochers tagués « Rock »). Tout est réglé dans GameConfig.
+-- de rocher (sol coloré, panneau, rochers tagués « Rock »). Les zones qui demandent des rebirths sont
+-- entourées de barrières taguées « ZoneGate » : le script client ZoneGates les ouvre pour les joueurs
+-- qui ont assez de rebirths. Tout est réglé dans GameConfig.
 -- La carte n'existe donc qu'en jeu : en mode édition, le Workspace reste vide.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,9 +10,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
 local Rules = require(Shared:WaitForChild("Rules"))
 
 local ROCK_TAG = "Rock"
+local GATE_TAG = "ZoneGate"
+local GATE_HEIGHT = 20 -- assez haut pour qu'on ne saute pas par-dessus, même depuis un panneau
 local GRID_COLUMNS = 4
 local FLOOR_TOP = 0.4 -- hauteur du dessus des sols de zone
 
@@ -89,6 +94,34 @@ local function rock(info, position: Vector3, rng: Random, parent: Instance)
 	p.Parent = parent
 end
 
+-- Quatre murs autour d'une zone. Solides pour tout le monde côté serveur ; chaque client ouvre ceux
+-- des zones que son joueur a débloquées.
+local function gates(info, centerZ: number, parent: Instance)
+	local m = Config.map
+	local walls = {
+		Front = CFrame.new(0, GATE_HEIGHT / 2, centerZ - m.zoneDepth / 2),
+		Back = CFrame.new(0, GATE_HEIGHT / 2, centerZ + m.zoneDepth / 2),
+		Left = CFrame.new(-m.zoneWidth / 2, GATE_HEIGHT / 2, centerZ),
+		Right = CFrame.new(m.zoneWidth / 2, GATE_HEIGHT / 2, centerZ),
+	}
+	for name, cframe in walls do
+		local alongX = name == "Front" or name == "Back"
+		local wall = part({
+			Name = `Gate{name}`,
+			Size = if alongX
+				then Vector3.new(m.zoneWidth + 1, GATE_HEIGHT, 1)
+				else Vector3.new(1, GATE_HEIGHT, m.zoneDepth),
+			CFrame = cframe,
+			Color = Rules.color(info.color),
+			Material = Enum.Material.ForceField,
+			CastShadow = false,
+		})
+		wall:SetAttribute("MinRebirths", Rules.rebirthsNeeded(info))
+		CollectionService:AddTag(wall, GATE_TAG)
+		wall.Parent = parent
+	end
+end
+
 function Map.build()
 	local m = Config.map
 	local folder = Instance.new("Folder")
@@ -142,8 +175,15 @@ function Map.build()
 		floor.Parent = zone
 
 		local needed = Rules.pickaxe(info.minPickaxe)
-		local neededText = if needed then `{needed.name} requise` else ""
-		sign(`Zone {index} : {info.name}\n{neededText}`, Vector3.new(-14, 0, centerZ - m.zoneDepth / 2 - 2), zone)
+		local lines = { `Zone {index} : {info.name}` }
+		if Rules.rebirthsNeeded(info) > 0 then
+			table.insert(lines, `Après {Format.rebirths(Rules.rebirthsNeeded(info))}`)
+			gates(info, centerZ, zone)
+		end
+		if needed then
+			table.insert(lines, `{needed.name} requise`)
+		end
+		sign(table.concat(lines, "\n"), Vector3.new(-14, 0, centerZ - m.zoneDepth / 2 - 2), zone)
 
 		-- Rochers sur une grille légèrement décalée au hasard (graine fixe : la carte est la même à chaque partie).
 		local rng = Random.new(index * 7919)

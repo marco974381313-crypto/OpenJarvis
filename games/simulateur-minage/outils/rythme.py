@@ -10,7 +10,9 @@ l'option la moins chère.
 
 Le calcul suit les règles du serveur (Rules.luau et Mining.luau) : chaque coup rapporte
 puissance × (1 + bonus des améliorations) × coinsPerDamage × multiplicateur de rebirth.
-Il ne tient pas compte de la concurrence entre joueurs sur les mêmes rochers.
+Les pioches et les zones qui demandent des rebirths (minRebirths) ne sont prises en
+compte qu'une fois ce nombre de rebirths atteint. Le calcul ne tient pas compte de la
+concurrence entre joueurs sur les mêmes rochers.
 
 Utilisation :
     python3 outils/rythme.py
@@ -50,7 +52,8 @@ class Run:
     start: float
     end: float = 0.0
     buys: list[float] = field(default_factory=list)
-    climb: float | None = None  # temps pour retrouver la dernière pioche
+    climb: float | None = None  # temps pour atteindre la meilleure pioche accessible
+    best: str = ""  # meilleure pioche atteinte pendant le run
     levels: dict[str, int] = field(default_factory=dict)
 
     def moments(self) -> list[float]:
@@ -71,15 +74,26 @@ class Jeu:
         self.cps = efficacite / config["mining"]["cooldown"]
         self.pickaxes = config["pickaxes"]
         self.upgrades = config.get("upgrades", [])
-        tiers = {p["id"]: i for i, p in enumerate(self.pickaxes)}
-        self.best_cpd = [
-            max(
-                r["coinsPerDamage"]
-                for r in config["rocks"]
-                if tiers[r["minPickaxe"]] <= tier
-            )
-            for tier in range(len(self.pickaxes))
-        ]
+        self.tiers = {p["id"]: i for i, p in enumerate(self.pickaxes)}
+        needs = [p.get("minRebirths", 0) for p in self.pickaxes]
+        if needs != sorted(needs):
+            raise SystemExit("Les minRebirths des pioches doivent aller en croissant.")
+
+    def max_tier(self, rebirths: int) -> int:
+        """Indice de la meilleure pioche que l'on peut acheter avec `rebirths`."""
+        return max(
+            i
+            for i, p in enumerate(self.pickaxes)
+            if p.get("minRebirths", 0) <= rebirths
+        )
+
+    def best_cpd(self, tier: int, rebirths: int) -> float:
+        return max(
+            r["coinsPerDamage"]
+            for r in self.c["rocks"]
+            if self.tiers[r["minPickaxe"]] <= tier
+            and r.get("minRebirths", 0) <= rebirths
+        )
 
     def damage_multiplier(self, levels: dict[str, int]) -> float:
         return 1 + sum(
@@ -89,7 +103,7 @@ class Jeu:
     def rate(self, tier: int, levels: dict[str, int], rebirths: int) -> float:
         power = self.pickaxes[tier]["power"] * self.damage_multiplier(levels)
         mult = self.c["rebirth"]["multiplierGrowth"] ** rebirths
-        return power * self.best_cpd[tier] * mult * self.cps
+        return power * self.best_cpd(tier, rebirths) * mult * self.cps
 
     def upgrade_cost(self, upgrade: dict, level: int) -> float:
         return upgrade["baseCost"] * upgrade["growth"] ** level
@@ -109,7 +123,7 @@ def simuler(jeu: Jeu, heures: float, strategie: str):
     while True:
         rate = jeu.rate(tier, levels, rebirths)
         options = []  # (prix, gain de revenu, genre, id)
-        if tier + 1 < len(jeu.pickaxes):
+        if tier + 1 <= jeu.max_tier(rebirths):
             price = jeu.pickaxes[tier + 1]["price"]
             gain = jeu.rate(tier + 1, levels, rebirths) - rate
             options.append((price, gain, "pioche", jeu.pickaxes[tier + 1]["id"]))
@@ -139,6 +153,7 @@ def simuler(jeu: Jeu, heures: float, strategie: str):
         if kind == "rebirth":
             rebirths += 1
             run.end, run.levels = t, dict(levels)
+            run.best = jeu.pickaxes[tier]["name"]
             if rebirths == 1:
                 first_run.append((t, f"Rebirth 1 ({abrege(goal)} pièces)"))
             coins, tier, levels = 0.0, 0, {}
@@ -148,7 +163,7 @@ def simuler(jeu: Jeu, heures: float, strategie: str):
         run.buys.append(t)
         if kind == "pioche":
             tier += 1
-            if tier == len(jeu.pickaxes) - 1:
+            if tier == jeu.max_tier(rebirths):
                 run.climb = t - run.start
             if rebirths == 0:
                 name = jeu.pickaxes[tier]["name"]
@@ -186,7 +201,6 @@ def main() -> None:
     config = json.loads(args.config.read_text(encoding="utf-8"))
     jeu = Jeu(config, args.efficacite)
     first_run, runs = simuler(jeu, args.heures, args.strategie)
-    last = jeu.pickaxes[-1]["name"].lower()
 
     print(
         f"Joueur simulé : {args.efficacite:.0%} des coups possibles "
@@ -205,16 +219,17 @@ def main() -> None:
     print()
     print(
         "| n° | Moment | Durée du run | Moments d'achat | Écart médian "
-        f"| Plus long écart | Niveaux achetés | Remontée jusqu'à la {last} |"
+        "| Plus long écart | Niveaux achetés | Meilleure pioche | Temps pour l'avoir |"
     )
-    print("|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|")
     for n, run in enumerate(runs, start=1):
         gaps = run.gaps()
         climb = duree(run.climb) if run.climb is not None else "-"
         print(
             f"| {n} | {duree(run.end)} | {duree(run.end - run.start)} "
             f"| {len(run.moments())} | {duree(statistics.median(gaps))} "
-            f"| {duree(max(gaps))} | {sum(run.levels.values())} | {climb} |"
+            f"| {duree(max(gaps))} | {sum(run.levels.values())} | {run.best} "
+            f"| {climb} |"
         )
     if len(runs) >= 3:
         ratios = [

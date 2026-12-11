@@ -29,8 +29,9 @@ local function sanitize(data)
 		data.owned = {}
 	end
 	for id in data.owned do
-		if not Rules.pickaxe(id) then
-			data.owned[id] = nil -- pioche retirée du jeu
+		local pickaxe = Rules.pickaxe(id)
+		if not pickaxe or not Rules.unlocked(pickaxe, data.rebirths) then
+			data.owned[id] = nil -- pioche retirée du jeu, ou impossible avec ce nombre de rebirths
 		end
 	end
 	data.owned[Rules.firstPickaxe().id] = true

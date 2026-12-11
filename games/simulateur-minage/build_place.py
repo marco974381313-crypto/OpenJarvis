@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Construit SimulateurMinage.rbxlx à partir de default.project.json, sans Rojo.
 
-Ce script ne gère que ce dont ce projet a besoin, avec les mêmes règles de nommage que Rojo :
-dossiers, `*.server.luau` (Script), `*.client.luau` (LocalScript), `*.luau` (ModuleScript)
-et modules JSON (`*.json`, convertis en ModuleScript qui renvoie la table).
+Ce script ne gère que ce dont ce projet a besoin, avec les règles de nommage de Rojo :
+dossiers, `*.server.luau` (Script), `*.client.luau` (LocalScript),
+`*.luau` (ModuleScript) et modules JSON (`*.json`, ModuleScript qui renvoie la table).
 Si Rojo est installé, `rojo build -o SimulateurMinage.rbxlx` donne le même place.
 
 Utilisation :
@@ -36,10 +36,10 @@ SCRIPT_SUFFIXES = {
     ".lua": "ModuleScript",
 }
 IGNORED_JSON = (".project.json", ".meta.json", ".model.json")
-LUAU_KEYWORDS = {
-    "and", "break", "continue", "do", "else", "elseif", "end", "false", "for", "function",
-    "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
-}  # fmt: skip
+LUAU_KEYWORDS = set(
+    "and break continue do else elseif end false for function if in local nil not or"
+    " repeat return then true until while".split()
+)
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -106,7 +106,9 @@ def luau_literal(value, indent: int = 0) -> str:
 
 def json_module(path: Path) -> str:
     data = json.loads(path.read_text(encoding="utf-8"))
-    header = f"-- Généré depuis {path.relative_to(ROOT).as_posix()} par build_place.py.\n"
+    header = (
+        f"-- Généré depuis {path.relative_to(ROOT).as_posix()} par build_place.py.\n"
+    )
     return header + "return " + luau_literal(data) + "\n"
 
 
@@ -116,7 +118,9 @@ def file_item(path: Path) -> Item | None:
         if name.endswith(suffix):
             stem = name[: -len(suffix)]
             if stem == "init":
-                raise SystemExit(f"{path} : les fichiers init.* ne sont pas gérés par ce script, utilise Rojo")
+                raise SystemExit(
+                    f"{path} : fichiers init.* non gérés ici, utilise Rojo"
+                )
             return Item(class_name, stem, path.read_text(encoding="utf-8"))
     if name.endswith(".json") and not name.endswith(IGNORED_JSON):
         return Item("ModuleScript", name[: -len(".json")], json_module(path))
@@ -161,11 +165,16 @@ def write_item(item: Item, lines: list[str], depth: int, counter: list[int]) -> 
     pad = "\t" * depth
     counter[0] += 1
     referent = f"RBX{counter[0]:032X}"
-    lines.append(f"{pad}<Item class={quoteattr(item.class_name)} referent={quoteattr(referent)}>")
+    lines.append(
+        f"{pad}<Item class={quoteattr(item.class_name)} referent={quoteattr(referent)}>"
+    )
     lines.append(f"{pad}\t<Properties>")
     lines.append(f'{pad}\t\t<string name="Name">{escape(item.name)}</string>')
     if item.source is not None:
-        lines.append(f'{pad}\t\t<ProtectedString name="Source">{cdata(item.source)}</ProtectedString>')
+        source = cdata(item.source)
+        lines.append(
+            f'{pad}\t\t<ProtectedString name="Source">{source}</ProtectedString>'
+        )
     lines.append(f"{pad}\t</Properties>")
     for child in item.children:
         write_item(child, lines, depth + 1, counter)
@@ -175,7 +184,9 @@ def write_item(item: Item, lines: list[str], depth: int, counter: list[int]) -> 
 def build() -> tuple[str, list[Item]]:
     project = json.loads(PROJECT.read_text(encoding="utf-8"))
     tree = project["tree"]
-    services = [node_item(key, node) for key, node in tree.items() if not key.startswith("$")]
+    services = [
+        node_item(key, node) for key, node in tree.items() if not key.startswith("$")
+    ]
     lines = [
         '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -218,21 +229,33 @@ def verify(xml_text: str, services: list[Item]) -> int:
     if found != expected:
         missing = set(expected) ^ set(found)
         changed = [k for k in expected if k in found and found[k] != expected[k]]
-        raise SystemExit(f"Vérification du XML échouée. Différences : {sorted(missing)} {changed}")
+        raise SystemExit(
+            f"Vérification du XML échouée. Différences : {sorted(missing)} {changed}"
+        )
     return len(found)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="vérifie que le .rbxlx est à jour sans l'écrire")
-    parser.add_argument("-o", "--output", type=Path, default=OUTPUT, help="fichier de sortie")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="vérifie que le .rbxlx est à jour sans l'écrire",
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path, default=OUTPUT, help="fichier de sortie"
+    )
     args = parser.parse_args()
 
     xml_text, services = build()
     count = verify(xml_text, services)
 
     if args.check:
-        current = args.output.read_text(encoding="utf-8") if args.output.exists() else ""
+        current = (
+            args.output.read_text(encoding="utf-8") if args.output.exists() else ""
+        )
         if current != xml_text:
             print(f"{args.output.name} n'est pas à jour : lance python3 build_place.py")
             return 1

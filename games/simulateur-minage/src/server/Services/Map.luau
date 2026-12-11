@@ -106,14 +106,14 @@ function Map.build()
 		ground.Parent = folder
 	end
 	if not Workspace:FindFirstChildWhichIsA("SpawnLocation", true) then
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Anchored = true
-		spawn.Size = Vector3.new(10, 1, 10)
-		spawn.CFrame = CFrame.new(0, 0.5, 0)
-		spawn.Duration = 0 -- pas de champ de force à l'apparition
-		spawn.Color = Color3.fromRGB(240, 200, 80)
-		spawn.TopSurface = Enum.SurfaceType.Smooth
-		spawn.Parent = folder
+		local spawnLocation = Instance.new("SpawnLocation")
+		spawnLocation.Anchored = true
+		spawnLocation.Size = Vector3.new(10, 1, 10)
+		spawnLocation.CFrame = CFrame.new(0, 0.5, 0)
+		spawnLocation.Duration = 0 -- pas de champ de force à l'apparition
+		spawnLocation.Color = Color3.fromRGB(240, 200, 80)
+		spawnLocation.TopSurface = Enum.SurfaceType.Smooth
+		spawnLocation.Parent = folder
 	end
 
 	local lastZoneEnd = m.firstZoneZ + (#Config.rocks - 1) * m.zoneSpacing + m.zoneDepth / 2

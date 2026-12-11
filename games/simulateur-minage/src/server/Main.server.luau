@@ -61,7 +61,11 @@ local function onPlayerAdded(player: Player)
 	end)
 end
 
-Map.build()
+-- Une erreur dans la carte ne doit pas empêcher les sauvegardes et les achats de démarrer.
+local mapOk, mapErr = pcall(Map.build)
+if not mapOk then
+	warn(`Construction de la mine échouée : {mapErr}`)
+end
 Mining.start()
 Shop.start()
 Purchases.start()

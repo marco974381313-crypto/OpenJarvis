@@ -7,7 +7,7 @@
   ],
   "rocks": [
     { "id": "Pierre", "name": "Pierre", "hp": 10, "coinsPerDamage": 1, "minPickaxe": "Bois", "color": [140, 140, 145], "material": "Slate", "floor": [105, 105, 110] },
-    { "id": "Charbon", "name": "Charbon", "hp": 30, "coinsPerDamage": 2, "minPickaxe": "Pierre", "color": [45, 45, 50], "material": "Basalt", "floor": [80, 75, 75] },
+    { "id": "Charbon", "name": "Charbon", "hp": 30, "coinsPerDamage": 2, "minPickaxe": "Pierre", "color": [45, 45, 50], "material": "Slate", "floor": [80, 75, 75] },
     { "id": "Fer", "name": "Minerai de fer", "hp": 80, "coinsPerDamage": 4, "minPickaxe": "Fer", "color": [180, 115, 80], "material": "Slate", "floor": [120, 85, 65] },
     { "id": "Diamant", "name": "Diamant", "hp": 200, "coinsPerDamage": 8, "minPickaxe": "Diamant", "color": [110, 225, 255], "material": "Glass", "floor": [60, 80, 110] }
   ],

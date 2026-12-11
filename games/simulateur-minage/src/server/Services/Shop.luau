@@ -29,7 +29,7 @@ local function buyPickaxe(player: Player, pickaxeId: unknown)
 	if not data or data.owned[pickaxe.id] then
 		return
 	end
-	if not Economy.trySpend(player, pickaxe.price, Enum.AnalyticsEconomyTransactionType.Shop.Name, pickaxe.id) then
+	if not Economy.trySpend(player, pickaxe.price, "Shop", pickaxe.id) then
 		local missing = math.ceil(pickaxe.price - data.coins)
 		Remotes.notify(player, `Il te manque {Format.abbreviate(missing)} pièces.`, "warning")
 		return
@@ -74,7 +74,7 @@ local function rebirth(player: Player)
 		Remotes.notify(player, `Il te faut {Format.abbreviate(cost)} pièces pour un rebirth.`, "warning")
 		return
 	end
-	Economy.spendAll(player, Enum.AnalyticsEconomyTransactionType.Gameplay.Name)
+	Economy.spendAll(player, "Gameplay")
 	data.rebirths += 1
 	local first = Rules.firstPickaxe()
 	data.owned = { [first.id] = true }

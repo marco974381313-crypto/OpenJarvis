@@ -19,7 +19,7 @@ local Purchases = {}
 local PRODUCTS: { [number]: (Player) -> boolean } = {}
 for _, product in Config.products do
 	PRODUCTS[product.id] = function(player: Player): boolean
-		return Economy.grant(player, product.coins, Enum.AnalyticsEconomyTransactionType.IAP.Name)
+		return Economy.grant(player, product.coins, "IAP")
 	end
 end
 

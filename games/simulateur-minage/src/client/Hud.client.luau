@@ -282,7 +282,7 @@ local function makePanel(name: string, title: string, aspect: number)
 		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.55, 0.62),
+		Size = UDim2.fromScale(0.7, 0.8), -- plafonné par UISizeConstraint sur grand écran
 		BackgroundColor3 = COLORS.panel,
 		Visible = false,
 	}, {

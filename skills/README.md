@@ -51,3 +51,7 @@ Certaines skills ont un dossier `evals/` : chaque cas contient une demande réal
 | `equilibrage-trop-lent` | `roblox-simulator-economy` |
 | `exploit-degats-fireserver` | `roblox-networking` |
 | `pnj-garde-patrouille-saccade` | `roblox-characters` |
+
+## Jeu d'exemple
+
+`games/simulateur-minage/` est un simulateur de minage complet, construit avec ces skills à partir du cas `minage-sauvegarde-achat-robux`. Il contient un projet Rojo et un fichier `SimulateurMinage.rbxlx` à ouvrir directement dans Studio. Son README explique comment le publier, le régler et le tester.

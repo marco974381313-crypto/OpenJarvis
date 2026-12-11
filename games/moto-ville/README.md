@@ -2,7 +2,7 @@
 
 Jeu de moto dans une ville entière, Bellerive : on roule dans les rues, on fait des livraisons et des courses contre la montre, on saute sur des tremplins, et l'argent gagné paie des motos plus rapides, du scooter à la superbike.
 
-En ligne (privé tant que tu ne l'as pas rendu public) : https://www.roblox.com/games/88044880742824
+En ligne et public (16 ans et plus) depuis le 11/12/2026 : https://www.roblox.com/games/88044880742824
 
 ## Le jeu
 

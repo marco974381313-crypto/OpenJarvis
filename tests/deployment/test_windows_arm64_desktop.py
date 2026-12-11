@@ -88,6 +88,22 @@ def test_stages_arm64_runtime_even_from_emulated_git_bash(
     assert not (runtime / "ollama.exe").exists()
 
 
+def test_extracts_zip_without_unzip(sidecar_download):
+    """GitHub's windows-11-arm runner has no unzip: fall back to Python."""
+    script, _, env = sidecar_download
+    stubs = Path(env["PATH"].split(os.pathsep)[0])
+    unzip = stubs / "unzip"
+    unzip.write_text("#!/bin/bash\nexit 127\n")
+    unzip.chmod(0o755)
+    result = download(script, env, ARM_TARGET)
+    assert result.returncode == 0, result.stdout + result.stderr
+    binaries = script.parent.parent / "binaries"
+    assert (binaries / f"ollama-{ARM_TARGET}.exe").read_bytes() == pe_executable(0xAA64)
+    assert (
+        binaries / f"ollama-runtime-{ARM_TARGET}/lib/ollama/ggml-cpu.dll"
+    ).read_bytes() == b"CPU runtime"
+
+
 def test_rejects_arm64_archive_without_inference_runtime(sidecar_download):
     script, archive, env = sidecar_download
     with zipfile.ZipFile(archive, "w") as bundle:

@@ -4,7 +4,7 @@ description: "Sauvegarder et charger en toute sécurité les données persistant
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.3.0"
+    version: "0.3.1"
     tags: [roblox, luau, datastore, persistence, gamedev]
 ---
 
@@ -27,6 +27,8 @@ Les DataStores sont **réservés au serveur**. Un client ne peut jamais les lire
 ## 2. Mise en place et tests
 
 - Publie le place, puis active dans Studio **Game Settings → Security → Enable Studio Access to API Services** (les noms de menus peuvent changer selon la version de Studio).
+- Ce réglage ne concerne que Studio. Dans le jeu en ligne, les DataStores sont toujours accessibles : il n'y a rien à activer.
+- Dans Studio, si les DataStores ne répondent pas (place jamais publié, ou accès aux API désactivé), le module de la section 4 joue avec des données neuves qui ne sont jamais sauvegardées, et l'écrit dans la sortie. En ligne, un chargement raté expulse le joueur pour protéger ses vraies données.
 - Les tests dans Studio lisent et écrivent les mêmes données que le jeu en ligne. Teste sur un autre nom de stockage (par exemple `PlayerData_dev` quand `RunService:IsStudio()`) ou sur un place de test séparé, pour que les tests ne puissent pas corrompre les données des vrais joueurs.
 - Ne renomme jamais le stockage de production à la légère. Un nouveau nom, c'est un stockage vide : tous les joueurs repartent de zéro. Migre les données à la place (section 5).
 
@@ -174,7 +176,13 @@ function PlayerData.load(player: Player): boolean
 			end)
 		end)
 		if not ok then
-			-- Ne PAS créer de session : sauvegarder les valeurs par défaut écraserait les vraies données.
+			if RunService:IsStudio() then
+				-- Test dans Studio sans accès aux DataStores : données neuves, jamais sauvegardées.
+				warn(`DataStores injoignables dans Studio ({result}) : données de test non sauvegardées.`)
+				sessions[player] = { data = deepCopy(DEFAULT_DATA), token = "", saving = false, saveQueued = false, memoryOnly = true }
+				return true
+			end
+			-- En ligne : ne PAS créer de session, sauvegarder les valeurs par défaut écraserait les vraies données.
 			player:Kick("Impossible de charger tes données. Reviens dans une minute.")
 			return false
 		end
@@ -427,5 +435,6 @@ Les valeurs doivent être des entiers. Pour des nombres de simulateur (au-delà 
 - Pour un jeu destiné à la production, recommande d'abord ProfileStore (section 6), surtout avec des achats en Robux ou des échanges. Donne le module de la section 4 comme alternative sans dépendance, ou quand l'utilisateur veut le code complet. Ne livre jamais de sauvegarde sans verrou de session ni reprise forcée d'un verrou abandonné.
 - Explique en une phrase la protection « ne pas sauvegarder ce qui n'a pas été chargé », car c'est la partie que les utilisateurs suppriment le plus souvent.
 - Sépare les données de test : stockage `_dev` dans Studio, comme dans le module.
+- Ne dis pas qu'un jeu « fonctionne sans accès aux API » en général : c'est seulement le mode test de Studio, sans sauvegarde. En ligne, les API sont toujours accessibles.
 - Indique le type et l'emplacement de chaque script, et mentionne le réglage API Services.
 - Garde toutes les lectures et écritures côté serveur. Si le design de l'utilisateur fait envoyer par le client les valeurs à sauvegarder, refais-le pour que le client envoie des intentions et que le serveur décide (voir `roblox-networking`).

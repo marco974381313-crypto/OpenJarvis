@@ -4,7 +4,7 @@ description: "Concevoir, équilibrer et implémenter l'économie des jeux Roblox
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.3.0"
+    version: "0.3.1"
     tags: [roblox, luau, game-design, economy, monetization, simulator, gamedev]
 ---
 
@@ -288,11 +288,23 @@ local function trimPurchaseIds(data)
 	end
 end
 
+-- Roblox appelle souvent ProcessReceipt dès l'arrivée du joueur, avant la fin du chargement de ses données :
+-- on attend un peu au lieu de reporter tout de suite l'achat.
+local function waitForData(player: Player, timeout: number)
+	local deadline = os.clock() + timeout
+	local data = PlayerData.get(player)
+	while not data and player.Parent and os.clock() < deadline do
+		task.wait(0.5)
+		data = PlayerData.get(player)
+	end
+	return data
+end
+
 MarketplaceService.ProcessReceipt = function(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	local data = player and PlayerData.get(player)
+	local data = player and waitForData(player, 15)
 	if not data then
-		return Enum.ProductPurchaseDecision.NotProcessedYet -- réessayé quand il sera revenu et chargé
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- réessayé plus tard, par exemple à sa prochaine connexion
 	end
 
 	if not data.purchaseIds[receipt.PurchaseId] then

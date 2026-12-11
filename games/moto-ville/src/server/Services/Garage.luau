@@ -70,6 +70,10 @@ local function paint(player: Player, colorId: any)
 		RemoteGuard.reject(player, "couleur inconnue")
 		return
 	end
+	if color.vip and data.passes.VIP ~= true then
+		Remotes.notify(player, `La peinture {color.id} est réservée aux VIP.`, "warning")
+		return
+	end
 	data.color = color.id
 	PlayerState.garage(player, data)
 	PlayerData.saveSoon(player)

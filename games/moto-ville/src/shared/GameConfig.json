@@ -20,7 +20,10 @@
     { "id": "Rose", "rgb": [240, 110, 170] },
     { "id": "Turquoise", "rgb": [30, 190, 190] },
     { "id": "Gris", "rgb": [130, 135, 145] },
-    { "id": "Bordeaux", "rgb": [120, 20, 40] }
+    { "id": "Bordeaux", "rgb": [120, 20, 40] },
+    { "id": "Or", "rgb": [230, 185, 55], "material": "Foil", "vip": true },
+    { "id": "Chrome", "rgb": [205, 212, 225], "material": "Metal", "reflectance": 0.45, "vip": true },
+    { "id": "Néon", "rgb": [60, 255, 130], "material": "Neon", "vip": true }
   ],
   "driving": {
     "brake": 110,
@@ -111,6 +114,17 @@
   "race": { "finishShare": 0.15, "radius": 22, "timeLimit": 300, "maxSpeed": 220 },
   "stunts": { "airMin": 0.6, "airPerSecond": 40, "wheelieMin": 1.5, "wheeliePerSecond": 12, "capPerMinute": 600 },
   "dayNight": { "dayMinutes": 7, "nightMinutes": 3 },
+  "daily": { "rewards": [300, 500, 800, 1200, 1600, 2200, 3500] },
+  "passes": [
+    {
+      "id": 3743254924, "key": "DoubleMoney", "short": "Double l'argent des livraisons, des courses, des cascades et du cadeau du jour.", "name": "Argent ×2", "robux": 149, "image": "pass-argent-x2.png",
+      "description": "Double tout l'argent gagné en jouant : livraisons, courses, cascades et cadeau du jour. Acheté une fois, gardé pour toujours."
+    },
+    {
+      "id": 3743254950, "key": "VIP", "short": "Peintures Or, Chrome et Néon, turbo rechargé 2 fois plus vite et badge VIP.", "name": "VIP", "robux": 99, "image": "pass-vip.png",
+      "description": "3 peintures exclusives (Or, Chrome, Néon), turbo qui se recharge 2 fois plus vite et badge VIP au-dessus de la tête. Acheté une fois, gardé pour toujours."
+    }
+  ],
   "products": [
     { "id": 3743189635, "money": 5000, "robux": 49, "label": "+5 000 €" },
     { "id": 3743189640, "money": 30000, "robux": 199, "label": "+30 000 €" }

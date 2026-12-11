@@ -7,13 +7,14 @@ Permissions utiles (« Restrict by Experience » désactivé tant que le jeu n'e
 - universe : write (créer le jeu) et publish ;
 - universe-places : write (publier le place) ;
 - universe.place : write (facultatif, donner son nom au jeu) ;
-- developer-product : write (facultatif, créer les produits Robux).
+- developer-product : write (facultatif, créer les produits Robux et les passes).
 
 Étapes, dans l'ordre :
     python3 outils/publier.py --creer     crée le jeu (une seule fois) et enregistre
                                           ses ID dans outils/experience.json
-    python3 outils/publier.py --produit   crée les produits Robux et met leurs ID dans
-                                          GameConfig.json (relance build_place.py)
+    python3 outils/publier.py --produit   crée les produits Robux et les passes, et
+                                          met leurs ID dans GameConfig.json
+                                          (relance build_place.py)
     python3 outils/publier.py             publie le .rbxl sur ce jeu
 
 Options : --univers et --lieu pour un jeu existant, --brouillon pour enregistrer une
@@ -43,6 +44,7 @@ GAME = Path(__file__).resolve().parent.parent
 PLACE_FILE = GAME / "MotoVille.rbxl"
 PLACE_TYPE = "application/octet-stream"
 CONFIG_FILE = GAME / "src" / "shared" / "GameConfig.json"
+IMAGES_DIR = GAME / "images"
 IDS_FILE = Path(__file__).resolve().parent / "experience.json"
 API = "https://apis.roblox.com"
 TEMPLATE_BASEPLATE = 95206881  # modèle « Baseplate » de Studio
@@ -136,42 +138,79 @@ def creer(key: str) -> tuple[int, int]:
     return universe, place
 
 
+def creer_un_produit(
+    key: str, universe: int, name: str, description: str, robux: int, image=None
+) -> int:
+    """Crée un produit développeur et renvoie son ID. image : chemin d'une icône PNG."""
+    fields = [
+        ("name", name.encode(), None, None),
+        ("description", description.encode(), None, None),
+        ("price", str(robux).encode(), None, None),
+        ("isForSale", b"true", None, None),
+    ]
+    path = f"/developer-products/v2/universes/{universe}/developer-products"
+    if image and image.exists():
+        with_image = [
+            *fields,
+            ("imageFile", image.read_bytes(), image.name, "image/png"),
+        ]
+        try:
+            body, ctype = multipart(with_image)
+            return int(call("POST", path, key, body, ctype)["productId"])
+        except ApiError as error:
+            if error.code != 400:
+                raise
+            print(f"Icône refusée pour « {name} », produit créé sans icône.")
+    body, ctype = multipart(fields)
+    return int(call("POST", path, key, body, ctype)["productId"])
+
+
 def creer_produit(key: str, universe: int) -> list[int]:
-    """Crée chaque produit de GameConfig.products dont l'ID vaut encore 0."""
+    """Crée chaque produit (euros) et chaque pass de GameConfig dont l'ID vaut encore 0.
+
+    Les passes (Argent x2, VIP) sont des produits développeur achetés une fois : le jeu
+    les garde pour toujours dans les données du joueur.
+    """
     text = CONFIG_FILE.read_text(encoding="utf-8")
-    products = [p for p in json.loads(text)["products"] if p["id"] <= 0]
-    if not products:
+    config = json.loads(text)
+    todo = []
+    for product in config["products"]:
+        if product["id"] <= 0:
+            todo.append(
+                (
+                    product["label"],
+                    f"{product['money']} € dans le jeu",
+                    product["robux"],
+                    None,
+                    rf'(\{{ "id": )0(, "money": {product["money"]},)',
+                )
+            )
+    for pass_ in config.get("passes", []):
+        if pass_["id"] <= 0:
+            image = IMAGES_DIR / pass_["image"] if pass_.get("image") else None
+            todo.append(
+                (
+                    pass_["name"],
+                    pass_["description"],
+                    pass_["robux"],
+                    image,
+                    rf'("id": )0(, "key": "{pass_["key"]}",)',
+                )
+            )
+    if not todo:
         raise SystemExit("Tous les produits existent déjà.")
     created = []
-    for product in products:
-        body, ctype = multipart(
-            [
-                ("name", product["label"].encode(), None, None),
-                (
-                    "description",
-                    f"{product['money']} € dans le jeu".encode(),
-                    None,
-                    None,
-                ),
-                ("price", str(product["robux"]).encode(), None, None),
-                ("isForSale", b"true", None, None),
-            ]
-        )
-        result = call(
-            "POST",
-            f"/developer-products/v2/universes/{universe}/developer-products",
-            key,
-            body,
-            ctype,
-        )
-        product_id = int(result["productId"])
+    for name, description, robux, image, pattern in todo:
+        product_id = creer_un_produit(key, universe, name, description, robux, image)
         created.append(product_id)
-        pattern = rf'(\{{ "id": )0(, "money": {product["money"]},)'
         text, count = re.subn(pattern, rf"\g<1>{product_id}\g<2>", text, count=1)
         if count == 1:
-            print(f"Produit « {product['label']} » créé : ID {product_id}.")
+            print(f"Produit « {name} » créé : ID {product_id}.")
         else:
-            print(f"Produit créé : ID {product_id}. Mets-le dans GameConfig.json.")
+            print(
+                f"Produit « {name} » créé : ID {product_id}. "
+                "Mets-le dans GameConfig.json."
+            )
     CONFIG_FILE.write_text(text, encoding="utf-8")
     print("IDs écrits dans GameConfig.json. Régénère le place, puis publie.")
     return created

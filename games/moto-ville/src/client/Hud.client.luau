@@ -3,8 +3,8 @@
 -- objectif avec chrono, compteur de vitesse et turbo, mini-carte, garage (motos, couleurs, euros en
 -- Robux), panneau des missions et messages. Le client affiche les attributs que le serveur pose sur le
 -- Player et n'envoie que des intentions (« acheter la Trail ») que le serveur vérifie.
--- À la manette (console) : croix directionnelle pour Moto / Garage / Missions / carte, A pour valider
--- dans les panneaux, B pour les fermer.
+-- À la manette (console) : croix directionnelle pour Moto / Garage / Missions / carte, L1 pour le cadeau
+-- du jour, A pour valider dans les panneaux, B pour les fermer.
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -30,6 +30,7 @@ local requestBuyBike = Remotes:WaitForChild("RequestBuyBike") :: RemoteEvent
 local requestEquipBike = Remotes:WaitForChild("RequestEquipBike") :: RemoteEvent
 local requestColor = Remotes:WaitForChild("RequestColor") :: RemoteEvent
 local requestMission = Remotes:WaitForChild("RequestMission") :: RemoteEvent
+local claimDaily = Remotes:WaitForChild("ClaimDaily") :: RemoteEvent
 local cancelMission = Remotes:WaitForChild("CancelMission") :: RemoteEvent
 local purchaseGranted = Remotes:WaitForChild("PurchaseGranted") :: RemoteEvent
 local notifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
@@ -193,7 +194,7 @@ end
 
 local topLeft = create("Frame", {
 	Position = UDim2.fromOffset(12, 12),
-	Size = UDim2.fromOffset(300, 124),
+	Size = UDim2.fromOffset(320, 124),
 	BackgroundTransparency = 1,
 	Parent = gui,
 })
@@ -219,6 +220,24 @@ local moneyText = text({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Parent = moneyPill,
 })
+
+-- Cadeau du jour, à droite de l'argent ; le point rouge dit qu'il est prêt.
+local giftButton = button({
+	Position = UDim2.fromOffset(258, 0),
+	Size = UDim2.fromOffset(54, 54),
+	BackgroundColor3 = COLORS.gold,
+	Text = "🎁",
+	Parent = topLeft,
+})
+local giftDot = create("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, 0, 0, 0),
+	Size = UDim2.fromOffset(16, 16),
+	BackgroundColor3 = COLORS.red,
+	Visible = false,
+	ZIndex = 3,
+	Parent = giftButton,
+}, { corner(0.5), create("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2 }) })
 
 local buttonRow = create("Frame", {
 	Position = UDim2.fromOffset(0, 64),
@@ -656,6 +675,16 @@ for index, bike in Config.bikes do
 	table.insert(bikeCards, { bike = bike, action = action })
 end
 
+-- Achat d'un pass (produit Robux acheté une fois).
+local function promptPass(key: string)
+	local pass = Rules.pass(key)
+	if pass and pass.id > 0 then
+		MarketplaceService:PromptProductPurchase(player, pass.id)
+	else
+		toast("Achat pas encore disponible.", "warning")
+	end
+end
+
 -- Couleurs.
 local colorCard = create("Frame", {
 	Size = UDim2.new(1, -12, 0, 118),
@@ -684,15 +713,86 @@ local swatches: { [string]: TextButton } = {}
 for _, color in Config.colors do
 	local swatch = create("TextButton", {
 		BackgroundColor3 = Color3.fromRGB(color.rgb[1], color.rgb[2], color.rgb[3]),
-		Text = "",
+		Text = if color.vip then "VIP" else "",
+		Font = TITLE_FONT,
+		TextScaled = true,
+		TextColor3 = COLORS.text,
+		TextStrokeTransparency = 0.2,
 		AutoButtonColor = true,
 		ZIndex = 13,
 		Parent = swatchRow,
-	}, { cornerPx(8), create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = Color3.new(1, 1, 1), Transparency = 1 }) })
+	}, {
+		cornerPx(8),
+		padding(5),
+		create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = Color3.new(1, 1, 1), Transparency = 1 }),
+	})
 	swatch.Activated:Connect(function()
+		if color.vip and player:GetAttribute("Pass_VIP") ~= true then
+			toast(`La peinture {color.id} est réservée aux VIP.`, "warning")
+			promptPass("VIP")
+			return
+		end
 		requestColor:FireServer(color.id)
 	end)
 	swatches[color.id] = swatch
+end
+
+-- Passes : achetés une fois, gardés pour toujours.
+local PASS_ROW = 80
+local passCard = create("Frame", {
+	Size = UDim2.new(1, -12, 0, 44 + PASS_ROW * #Config.passes),
+	BackgroundColor3 = COLORS.panelLight,
+	LayoutOrder = 150,
+	ZIndex = 11,
+	Parent = garageList,
+}, { cornerPx(10) })
+text({
+	Position = UDim2.fromOffset(14, 8),
+	Size = UDim2.fromOffset(460, 26),
+	Font = TITLE_FONT,
+	Text = "Passes : achetés une fois, gardés pour toujours",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 12,
+	Parent = passCard,
+})
+local passButtons: { [string]: TextButton } = {}
+for index, pass in Config.passes do
+	local y = 42 + (index - 1) * PASS_ROW
+	text({
+		Position = UDim2.fromOffset(14, y),
+		Size = UDim2.fromOffset(440, 28),
+		Font = TITLE_FONT,
+		Text = pass.name,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	text({
+		Position = UDim2.fromOffset(14, y + 30),
+		Size = UDim2.new(1, -200, 0, 40),
+		Text = pass.short,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	local buy = button({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, y + 10),
+		Size = UDim2.fromOffset(160, 52),
+		BackgroundColor3 = COLORS.orange,
+		Text = `{pass.robux} R$`,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	buy.Activated:Connect(function()
+		if player:GetAttribute(`Pass_{pass.key}`) ~= true then
+			promptPass(pass.key)
+		end
+	end)
+	passButtons[pass.key] = buy
 end
 
 -- Euros contre des Robux.
@@ -743,6 +843,12 @@ local function refreshGarage()
 			action.Text = `Acheter {Format.money(bike.price)}`
 			action.BackgroundColor3 = if money() >= bike.price then COLORS.green else COLORS.grey
 		end
+	end
+	for key, buy in passButtons do
+		local hasPass = player:GetAttribute(`Pass_{key}`) == true
+		local pass = Rules.pass(key)
+		buy.Text = if hasPass then "Acquis ✓" elseif pass then `{pass.robux} R$` else ""
+		buy.BackgroundColor3 = if hasPass then COLORS.grey else COLORS.orange
 	end
 	local current = player:GetAttribute("Color")
 	for id, swatch in swatches do
@@ -924,6 +1030,165 @@ local function refreshMissions()
 	end
 end
 
+-- Cadeau du jour -------------------------------------------------------------------------------------------------
+-- Le serveur décide (DailyReady, DailyDay, DailyNext) ; le client affiche les 7 jours et demande le cadeau.
+
+local dailyPanel, dailyList = modal("Cadeau du jour")
+dailyPanel.Size = UDim2.fromOffset(640, 330)
+local dailyRow = create("Frame", {
+	Size = UDim2.new(1, -12, 0, 108),
+	BackgroundTransparency = 1,
+	LayoutOrder = 1,
+	ZIndex = 11,
+	Parent = dailyList,
+}, {
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+type DayTile = { tile: Frame, value: TextLabel, check: TextLabel, outline: UIStroke }
+local dayTiles: { DayTile } = {}
+for index in Config.daily.rewards do
+	local outline = create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = COLORS.gold, Transparency = 1 })
+	local tile = create("Frame", {
+		Size = UDim2.fromOffset(76, 104),
+		BackgroundColor3 = COLORS.panelLight,
+		LayoutOrder = index,
+		ZIndex = 12,
+		Parent = dailyRow,
+	}, { cornerPx(10), outline })
+	text({ Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 0, 22), Text = `Jour {index}`, ZIndex = 13, Parent = tile })
+	local value = text({
+		Position = UDim2.fromOffset(4, 34),
+		Size = UDim2.new(1, -8, 0, 28),
+		Font = TITLE_FONT,
+		TextColor3 = COLORS.gold,
+		ZIndex = 13,
+		Parent = tile,
+	})
+	local check = text({
+		Position = UDim2.fromOffset(4, 68),
+		Size = UDim2.new(1, -8, 0, 28),
+		Font = TITLE_FONT,
+		Text = "",
+		TextColor3 = KIND_COLORS.success,
+		ZIndex = 13,
+		Parent = tile,
+	})
+	table.insert(dayTiles, { tile = tile, value = value, check = check, outline = outline })
+end
+local dailyStatus = text({
+	Size = UDim2.new(1, -12, 0, 26),
+	LayoutOrder = 2,
+	Text = "",
+	TextColor3 = COLORS.muted,
+	ZIndex = 12,
+	Parent = dailyList,
+})
+local claimButton = button({
+	Size = UDim2.new(1, -12, 0, 56),
+	LayoutOrder = 3,
+	BackgroundColor3 = COLORS.green,
+	Text = "Récupérer",
+	ZIndex = 12,
+	Parent = dailyList,
+})
+
+local function dailyAmount(index: number): number
+	local amount = Config.daily.rewards[index] or 0
+	return if player:GetAttribute("Pass_DoubleMoney") == true then amount * 2 else amount
+end
+
+local function duration(seconds: number): string
+	local hours = math.floor(seconds / 3600)
+	local minutes = math.floor((seconds % 3600) / 60)
+	if hours > 0 then
+		return `{hours} h {minutes} min`
+	end
+	return if minutes > 0 then `{minutes} min` else "moins d'une minute"
+end
+
+local function refreshDaily()
+	local ready = player:GetAttribute("DailyReady") == true
+	local rawDay = player:GetAttribute("DailyDay")
+	local day = if type(rawDay) == "number" then rawDay else 1
+	local count = #Config.daily.rewards
+	local upcoming = if ready then day else (day % count) + 1
+	for index, t in dayTiles do
+		local claimed = index < day or (index == day and not ready)
+		t.value.Text = Format.money(dailyAmount(index))
+		t.check.Text = if claimed then "✓" else ""
+		t.tile.BackgroundColor3 = if claimed then COLORS.grey else COLORS.panelLight
+		t.outline.Transparency = if index == upcoming then 0 else 1
+	end
+	if ready then
+		claimButton.Text = `Récupérer {Format.money(dailyAmount(day))}`
+		claimButton.BackgroundColor3 = COLORS.green
+		dailyStatus.Text = "Reviens chaque jour : le cadeau grossit jusqu'au jour 7. Un jour manqué, la série repart à 1."
+	else
+		local nextAt = player:GetAttribute("DailyNext")
+		local left = if type(nextAt) == "number" then math.max(0, nextAt - Workspace:GetServerTimeNow()) else 0
+		claimButton.Text = `Prochain cadeau dans {duration(left)}`
+		claimButton.BackgroundColor3 = COLORS.grey
+		dailyStatus.Text = `Jour {day} récupéré. Reviens demain pour le jour {upcoming} !`
+	end
+	giftDot.Visible = ready
+end
+
+claimButton.Activated:Connect(function()
+	if player:GetAttribute("DailyReady") == true then
+		claimDaily:FireServer()
+		task.delay(1.5, function()
+			if player:GetAttribute("DailyReady") ~= true then
+				dailyPanel.Visible = false
+			end
+		end)
+	end
+end)
+giftButton.Activated:Connect(function()
+	refreshDaily()
+	toggle(dailyPanel)
+end)
+
+-- Une fois par session, le cadeau s'ouvre tout seul quelques secondes après l'arrivée s'il est prêt.
+local dailyShown = false
+local function maybeShowDaily()
+	if dailyShown or player:GetAttribute("DailyReady") ~= true then
+		return
+	end
+	dailyShown = true
+	task.delay(4, function()
+		for _, frame in panels do
+			if frame.Visible then
+				return
+			end
+		end
+		if player:GetAttribute("DailyReady") == true then
+			refreshDaily()
+			dailyPanel.Visible = true
+		end
+	end)
+end
+for _, name in { "DailyReady", "DailyDay", "DailyNext", "Pass_DoubleMoney" } do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		refreshDaily()
+		maybeShowDaily()
+	end)
+end
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if dailyPanel.Visible then
+			refreshDaily()
+		end
+	end
+end)
+refreshDaily()
+maybeShowDaily()
+
 -- Mises à jour ------------------------------------------------------------------------------------------------
 
 local function refreshMoney()
@@ -966,6 +1231,9 @@ for _, name in { "Money" } do
 end
 for _, name in { "Bikes", "Equipped", "Color" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshGarage)
+end
+for _, pass in Config.passes do
+	player:GetAttributeChangedSignal(`Pass_{pass.key}`):Connect(refreshGarage)
 end
 for _, name in { "MissionKind", "MissionText" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshObjective)
@@ -1026,6 +1294,7 @@ badge(bikeButton, Enum.KeyCode.DPadUp, topRight, 3)
 badge(garageButton, Enum.KeyCode.DPadLeft, topRight, 3)
 badge(missionsButton, Enum.KeyCode.DPadRight, topRight, 3)
 badge(mapHolder, Enum.KeyCode.DPadDown, UDim2.fromOffset(0, 0), 8)
+badge(giftButton, Enum.KeyCode.ButtonL1, UDim2.new(1, 0, 1, 0), 3)
 for _, frame in panels do
 	local close = frame:FindFirstChild("Fermer")
 	if close then
@@ -1055,6 +1324,9 @@ local function onShortcut(_, state: Enum.UserInputState, input: InputObject)
 		toggle(missionsPanel)
 	elseif key == Enum.KeyCode.DPadDown then
 		toggleMap()
+	elseif key == Enum.KeyCode.ButtonL1 then
+		refreshDaily()
+		toggle(dailyPanel)
 	end
 	return Enum.ContextActionResult.Sink
 end
@@ -1129,7 +1401,8 @@ local function onPanelsChanged()
 			Enum.KeyCode.DPadUp,
 			Enum.KeyCode.DPadLeft,
 			Enum.KeyCode.DPadRight,
-			Enum.KeyCode.DPadDown
+			Enum.KeyCode.DPadDown,
+			Enum.KeyCode.ButtonL1
 		)
 		local selected = GuiService.SelectedObject
 		if selected then

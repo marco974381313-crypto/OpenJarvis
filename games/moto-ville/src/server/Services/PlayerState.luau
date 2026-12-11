@@ -1,6 +1,6 @@
 -- ServerScriptService/Server/Services/PlayerState (ModuleScript)
 -- Recopie les données du serveur là où le client peut les lire : attributs du Player
--- (Money, Bikes, Equipped, Color, Record_*, Medal_*) et leaderstats pour la liste des joueurs.
+-- (Money, Bikes, Equipped, Color, Record_*, Medal_*, Pass_*) et leaderstats pour la liste des joueurs.
 -- Le client ne fait qu'afficher ces valeurs ; il ne les renvoie jamais.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -35,6 +35,14 @@ function PlayerState.init(player: Player, data)
 	PlayerState.garage(player, data)
 	PlayerState.records(player, data)
 	PlayerState.deliveries(player, data)
+	PlayerState.passes(player, data)
+end
+
+-- Pass_DoubleMoney, Pass_VIP : posés par le serveur, donc fiables (Economy lit Pass_DoubleMoney).
+function PlayerState.passes(player: Player, data)
+	for _, pass in Config.passes do
+		player:SetAttribute(`Pass_{pass.key}`, data.passes[pass.key] == true)
+	end
 end
 
 function PlayerState.money(player: Player, data)

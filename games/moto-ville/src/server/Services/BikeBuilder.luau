@@ -28,7 +28,7 @@ local STYLES = {
 
 local FRICTIONLESS = PhysicalProperties.new(0.7, 0, 0, 100, 100)
 
-type Ctx = { model: Model, root: BasePart?, color: Color3, display: boolean }
+type Ctx = { model: Model, root: BasePart?, color: Color3, material: Enum.Material, reflectance: number, display: boolean }
 
 local function add(ctx: Ctx, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, className: string?): BasePart
 	local part = Instance.new(className or "Part") :: BasePart
@@ -57,7 +57,8 @@ end
 
 -- Pièce peinte de la couleur choisie par le joueur (repeinte par Bikes.recolor).
 local function paint(ctx: Ctx, name: string, size: Vector3, cf: CFrame, className: string?): BasePart
-	local part = add(ctx, name, size, cf, ctx.color, Enum.Material.Metal, className)
+	local part = add(ctx, name, size, cf, ctx.color, ctx.material, className)
+	part.Reflectance = ctx.reflectance
 	part:SetAttribute("Paint", true)
 	return part
 end
@@ -234,11 +235,19 @@ local function physics(ctx: Ctx, s): BasePart
 end
 
 -- bike : entrée de GameConfig.bikes. display = true : moto d'exposition, ancrée et sans physique.
-function BikeBuilder.build(bike, color: Color3, display: boolean?): Model
+-- material et reflectance : aspect de la peinture (Metal sans reflet par défaut, voir Rules.paint).
+function BikeBuilder.build(bike, color: Color3, display: boolean?, material: Enum.Material?, reflectance: number?): Model
 	local s = STYLES[bike.style] or STYLES.city
 	local model = Instance.new("Model")
 	model.Name = bike.id
-	local ctx: Ctx = { model = model, root = nil, color = color, display = display == true }
+	local ctx: Ctx = {
+		model = model,
+		root = nil,
+		color = color,
+		material = material or Enum.Material.Metal,
+		reflectance = reflectance or 0,
+		display = display == true,
+	}
 
 	local chassisY = s.r + 0.95
 	local root = add(ctx, "Chassis", Vector3.new(1.5, 1.2, s.wb * 2 - 0.4), CFrame.new(0, chassisY, 0), DARK)
@@ -290,10 +299,12 @@ function BikeBuilder.build(bike, color: Color3, display: boolean?): Model
 end
 
 -- Repeint une moto existante.
-function BikeBuilder.recolor(model: Model, color: Color3)
+function BikeBuilder.recolor(model: Model, color: Color3, material: Enum.Material?, reflectance: number?)
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part:GetAttribute("Paint") then
 			part.Color = color
+			part.Material = material or Enum.Material.Metal
+			part.Reflectance = reflectance or 0
 		end
 	end
 end

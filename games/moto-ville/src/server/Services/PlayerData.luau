@@ -45,6 +45,8 @@ local DEFAULT_DATA = {
 	medals = {}, -- meilleure médaille de chaque course
 	deliveries = 0,
 	purchaseIds = {}, -- reçus de produits développeur déjà accordés
+	passes = {}, -- passes achetés en Robux : [clé] = true, pour toujours
+	daily = { last = -1, streak = 0 }, -- cadeau du jour : dernier jour récupéré (jours UTC depuis 1970) et série
 }
 
 type Session = { data: { [string]: any }, token: string, saving: boolean, saveQueued: boolean, memoryOnly: boolean }

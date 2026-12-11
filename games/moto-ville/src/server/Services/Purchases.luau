@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local Economy = require(script.Parent.Economy)
+local Passes = require(script.Parent.Passes)
 local PlayerData = require(script.Parent.PlayerData)
 local Remotes = require(script.Parent.Remotes)
 
@@ -23,6 +24,15 @@ for _, product in Config.products do
 	end
 	PRODUCTS[product.id] = function(player: Player): boolean
 		return Economy.grant(player, product.money, "IAP", "Achat")
+	end
+end
+-- Passes (Argent ×2, VIP) : produits achetés une fois, gardés pour toujours.
+for _, pass in Config.passes do
+	if pass.id <= 0 then
+		continue
+	end
+	PRODUCTS[pass.id] = function(player: Player): boolean
+		return Passes.grant(player, pass.key)
 	end
 end
 

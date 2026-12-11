@@ -12,9 +12,11 @@ local Services = script.Parent:WaitForChild("Services")
 local _Remotes = require(Services.Remotes) -- crée ReplicatedStorage.Remotes avant l'arrivée des clients
 local Bikes = require(Services.Bikes)
 local CityBuilder = require(Services.CityBuilder)
+local Daily = require(Services.Daily)
 local DayNight = require(Services.DayNight)
 local Garage = require(Services.Garage)
 local Jobs = require(Services.Jobs)
+local Passes = require(Services.Passes)
 local PlayerData = require(Services.PlayerData)
 local PlayerState = require(Services.PlayerState)
 local Purchases = require(Services.Purchases)
@@ -45,7 +47,16 @@ local function sanitize(data)
 	if not Rules.bike(data.equipped) or not data.bikes[data.equipped] then
 		data.equipped = Rules.firstBike().id
 	end
-	if not Rules.color(data.color) then
+	if type(data.passes) ~= "table" then
+		data.passes = {}
+	end
+	for key, owned in data.passes do
+		if owned ~= true then
+			data.passes[key] = nil
+		end
+	end
+	local color = Rules.color(data.color)
+	if not color or (color.vip and data.passes.VIP ~= true) then
 		data.color = Rules.firstColor().id
 	end
 	if type(data.records) ~= "table" then
@@ -71,11 +82,24 @@ local function sanitize(data)
 	if type(data.purchaseIds) ~= "table" then
 		data.purchaseIds = {}
 	end
+	if type(data.daily) ~= "table" then
+		data.daily = {}
+	end
+	if type(data.daily.last) ~= "number" or data.daily.last ~= data.daily.last then
+		data.daily.last = -1
+	end
+	if not validNumber(data.daily.streak) then
+		data.daily.streak = 0
+	end
+	data.daily.last = math.floor(data.daily.last)
+	data.daily.streak = math.floor(data.daily.streak)
 end
 
 local function onLoaded(player: Player, data)
 	sanitize(data)
 	PlayerState.init(player, data)
+	Daily.refresh(player, data)
+	Passes.apply(player)
 	-- Le client affiche un bandeau quand rien n'est sauvegardé (Studio sans accès aux API).
 	player:SetAttribute("DataNotSaved", PlayerData.isMemoryOnly(player))
 end
@@ -102,6 +126,8 @@ Bikes.start()
 Garage.start(city.garagePrompt)
 Jobs.start()
 Stunts.start()
+Daily.start()
+Passes.start()
 Purchases.start()
 
 PlayerData.onLoaded(onLoaded)

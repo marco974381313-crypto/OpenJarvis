@@ -28,6 +28,7 @@ Remotes.RequestEquipBike = event("RequestEquipBike") -- (bikeId) choisir une mot
 Remotes.RequestColor = event("RequestColor") -- (colorId) changer la couleur
 Remotes.RequestMission = event("RequestMission") -- ("delivery") ou ("race", raceId)
 Remotes.CancelMission = event("CancelMission") -- () arrêter la mission en cours
+Remotes.ClaimDaily = event("ClaimDaily") -- () récupérer le cadeau du jour
 
 -- Serveur vers client : uniquement de l'affichage.
 Remotes.PurchaseGranted = event("PurchaseGranted") -- (productId) achat Robux accordé ET sauvegardé

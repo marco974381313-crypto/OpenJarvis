@@ -386,12 +386,53 @@ function thumbMap() {
 	return svg(1920, 1080, s);
 }
 
+// --- Icônes des passes 512 x 512 ------------------------------------------------------------------
+function coin(x, y, r) {
+	return `<g filter="url(#shadow)">
+		<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gold)" stroke="${INK}" stroke-width="${r * 0.12}"/>
+		<circle cx="${x}" cy="${y}" r="${r * 0.72}" fill="none" stroke="#e09a20" stroke-width="${r * 0.08}"/>
+		<text x="${x}" y="${y + r * 0.36}" font-family="Lilita" font-size="${r * 1.05}" text-anchor="middle" fill="#a8620a">€</text>
+	</g>`;
+}
+
+function passMoney() {
+	let s = `<rect width="512" height="512" fill="#1f6b3a"/>`;
+	s += `<circle cx="256" cy="250" r="230" fill="#4fd27a" opacity=".55" filter="url(#bigglow)"/>`;
+	for (let k = 0; k < 12; k++) {
+		const a = (k / 12) * Math.PI * 2;
+		s += `<path d="M 256 250 L ${256 + Math.cos(a - 0.12) * 420} ${250 + Math.sin(a - 0.12) * 420} L ${256 + Math.cos(a + 0.12) * 420} ${250 + Math.sin(a + 0.12) * 420} Z" fill="#ffffff" opacity=".07"/>`;
+	}
+	s += coin(120, 390, 70) + coin(392, 392, 70) + coin(256, 420, 58);
+	s += title(256, 290, 230, "×2", { anchor: "middle" });
+	s += title(256, 96, 78, "ARGENT", { anchor: "middle", fill: "url(#white)" });
+	s += sparkle(440, 150, 24) + sparkle(70, 170, 18, "#ffe7a0");
+	return svg(512, 512, s);
+}
+
+function passVip() {
+	let s = `<rect width="512" height="512" fill="#24123f"/>`;
+	s += `<circle cx="256" cy="230" r="240" fill="#8a4dff" opacity=".55" filter="url(#bigglow)"/>`;
+	// Couronne.
+	s += `<g filter="url(#shadow)">
+		<path d="M 116 250 L 96 120 L 186 190 L 256 92 L 326 190 L 416 120 L 396 250 Z" fill="url(#gold)" stroke="${INK}" stroke-width="14" stroke-linejoin="round"/>
+		<rect x="112" y="238" width="288" height="44" rx="12" fill="url(#gold)" stroke="${INK}" stroke-width="14"/>
+		<circle cx="96" cy="120" r="18" fill="#ff5a7a" stroke="${INK}" stroke-width="8"/>
+		<circle cx="256" cy="92" r="20" fill="#5ad0ff" stroke="${INK}" stroke-width="8"/>
+		<circle cx="416" cy="120" r="18" fill="#7dff8a" stroke="${INK}" stroke-width="8"/>
+	</g>`;
+	s += title(256, 440, 170, "VIP", { anchor: "middle" });
+	s += sparkle(450, 300, 24) + sparkle(60, 320, 20, "#ffe7a0") + sparkle(420, 60, 14);
+	return svg(512, 512, s);
+}
+
 async function main() {
 	const jobs = [
 		["icone.png", 512, 512, icon()],
 		["miniature-1-ville.png", 1920, 1080, thumbCity()],
 		["miniature-2-motos.png", 1920, 1080, thumbBikes()],
 		["miniature-3-missions.png", 1920, 1080, thumbMap()],
+		["pass-argent-x2.png", 512, 512, passMoney()],
+		["pass-vip.png", 512, 512, passVip()],
 	];
 	const browser = await chromium.launch();
 	try {

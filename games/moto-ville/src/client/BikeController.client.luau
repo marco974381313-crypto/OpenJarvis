@@ -309,7 +309,9 @@ local function step(dt: number)
 	if boosting then
 		d.boost = math.max(0, d.boost - dt)
 	else
-		d.boost = math.min(D.boostSeconds, d.boost + dt * D.boostSeconds / D.boostRecharge)
+		-- Le pass VIP recharge le turbo 2 fois plus vite.
+		local recharge = D.boostRecharge / (if player:GetAttribute("Pass_VIP") == true then 2 else 1)
+		d.boost = math.min(D.boostSeconds, d.boost + dt * D.boostSeconds / recharge)
 	end
 	local maxSpeed = bike.speed * (if boosting then D.boostSpeed else 1)
 	local accel = bike.accel * (if boosting then D.boostAccel else 1)

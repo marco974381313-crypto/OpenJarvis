@@ -158,7 +158,8 @@ local function spawnBike(player: Player, where: CFrame?): Model?
 
 	despawn(player)
 	local bike = Rules.bike(data.equipped) or Rules.firstBike()
-	local model = BikeBuilder.build(bike, Rules.color3(data.color), false)
+	local color, material, reflectance = Rules.paint(data.color)
+	local model = BikeBuilder.build(bike, color, false, material, reflectance)
 	model.Name = `Moto_{player.Name}`
 	model:SetAttribute("Owner", player.UserId)
 	model:PivotTo(placed)
@@ -198,7 +199,7 @@ function Bikes.recolor(player: Player)
 	local model = Bikes.get(player)
 	local data = PlayerData.get(player)
 	if model and data then
-		BikeBuilder.recolor(model, Rules.color3(data.color))
+		BikeBuilder.recolor(model, Rules.paint(data.color))
 	end
 end
 

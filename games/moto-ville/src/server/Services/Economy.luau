@@ -26,12 +26,17 @@ local function log(player: Player, flowName: string, amount: number, balance: nu
 end
 
 -- reason : texte court affiché à côté du gain (« Livraison », « Saut »...), ou nil pour ne rien afficher.
+-- Le pass Argent ×2 double ce que l'on gagne en jouant (« Gameplay »), pas les euros achetés en Robux.
 function Economy.grant(player: Player, amount: number, transactionType: string, reason: string?): boolean
 	local data = PlayerData.get(player)
 	if not data or not valid(amount) then
 		return false
 	end
 	amount = math.floor(amount)
+	if transactionType == "Gameplay" and data.passes.DoubleMoney == true then
+		amount *= 2
+		reason = if reason then `{reason} ×2` else nil
+	end
 	data.money += amount
 	PlayerState.money(player, data)
 	log(player, "Source", amount, data.money, transactionType, reason)

@@ -585,6 +585,37 @@ return {
 				40,
 			},
 		},
+		{
+			id = "Or",
+			rgb = {
+				230,
+				185,
+				55,
+			},
+			material = "Foil",
+			vip = true,
+		},
+		{
+			id = "Chrome",
+			rgb = {
+				205,
+				212,
+				225,
+			},
+			material = "Metal",
+			reflectance = 0.45,
+			vip = true,
+		},
+		{
+			id = "Néon",
+			rgb = {
+				60,
+				255,
+				130,
+			},
+			material = "Neon",
+			vip = true,
+		},
 	},
 	driving = {
 		brake = 110,
@@ -989,6 +1020,37 @@ return {
 		dayMinutes = 7,
 		nightMinutes = 3,
 	},
+	daily = {
+		rewards = {
+			300,
+			500,
+			800,
+			1200,
+			1600,
+			2200,
+			3500,
+		},
+	},
+	passes = {
+		{
+			id = 3743254924,
+			key = "DoubleMoney",
+			short = "Double l'argent des livraisons, des courses, des cascades et du cadeau du jour.",
+			name = "Argent ×2",
+			robux = 149,
+			image = "pass-argent-x2.png",
+			description = "Double tout l'argent gagné en jouant : livraisons, courses, cascades et cadeau du jour. Acheté une fois, gardé pour toujours.",
+		},
+		{
+			id = 3743254950,
+			key = "VIP",
+			short = "Peintures Or, Chrome et Néon, turbo rechargé 2 fois plus vite et badge VIP.",
+			name = "VIP",
+			robux = 99,
+			image = "pass-vip.png",
+			description = "3 peintures exclusives (Or, Chrome, Néon), turbo qui se recharge 2 fois plus vite et badge VIP au-dessus de la tête. Acheté une fois, gardé pour toujours.",
+		},
+	},
 	products = {
 		{
 			id = 3743189635,
@@ -1012,7 +1074,7 @@ return {
 					<string name="Name">Rules</string>
 					<ProtectedString name="Source"><![CDATA[-- ReplicatedStorage/Shared/Rules (ModuleScript)
 -- Règles du jeu lues par le serveur (qui décide) et par le client (qui affiche) :
--- motos, couleurs, récompenses des livraisons, temps des médailles.
+-- motos, couleurs, passes, cadeau du jour, récompenses des livraisons, temps des médailles.
 local Config = require(script.Parent:WaitForChild("GameConfig"))
 local City = require(script.Parent:WaitForChild("City"))
 
@@ -1027,6 +1089,11 @@ end
 local colorsById = {}
 for _, color in Config.colors do
 	colorsById[color.id] = color
+end
+
+local passesByKey = {}
+for _, pass in Config.passes do
+	passesByKey[pass.key] = pass
 end
 
 local racesById = {}
@@ -1053,6 +1120,35 @@ end
 function Rules.color3(id: any): Color3
 	local color = Rules.color(id) or Rules.firstColor()
 	return Color3.fromRGB(color.rgb[1], color.rgb[2], color.rgb[3])
+end
+
+-- Aspect complet d'une peinture : couleur, matière (Metal par défaut) et reflet.
+function Rules.paint(id: any): (Color3, Enum.Material, number)
+	local color = Rules.color(id) or Rules.firstColor()
+	local material = Enum.Material.Metal
+	if type(color.material) == "string" then
+		local ok, found = pcall(function()
+			return (Enum.Material :: any)[color.material]
+		end)
+		if ok and found then
+			material = found
+		end
+	end
+	return Rules.color3(color.id), material, if type(color.reflectance) == "number" then color.reflectance else 0
+end
+
+-- Passes : achetés une fois en Robux (produit développeur), gardés pour toujours.
+function Rules.pass(key: any)
+	return if type(key) == "string" then passesByKey[key] else nil
+end
+
+-- Cadeau du jour : jour 1 à 7 de la série, puis ça recommence.
+function Rules.dailyIndex(streak: number): number
+	return ((math.max(1, streak) - 1) % #Config.daily.rewards) + 1
+end
+
+function Rules.dailyReward(streak: number): number
+	return Config.daily.rewards[Rules.dailyIndex(streak)]
 end
 
 function Rules.race(id: any)
@@ -1164,9 +1260,11 @@ local Services = script.Parent:WaitForChild("Services")
 local _Remotes = require(Services.Remotes) -- crée ReplicatedStorage.Remotes avant l'arrivée des clients
 local Bikes = require(Services.Bikes)
 local CityBuilder = require(Services.CityBuilder)
+local Daily = require(Services.Daily)
 local DayNight = require(Services.DayNight)
 local Garage = require(Services.Garage)
 local Jobs = require(Services.Jobs)
+local Passes = require(Services.Passes)
 local PlayerData = require(Services.PlayerData)
 local PlayerState = require(Services.PlayerState)
 local Purchases = require(Services.Purchases)
@@ -1197,7 +1295,16 @@ local function sanitize(data)
 	if not Rules.bike(data.equipped) or not data.bikes[data.equipped] then
 		data.equipped = Rules.firstBike().id
 	end
-	if not Rules.color(data.color) then
+	if type(data.passes) ~= "table" then
+		data.passes = {}
+	end
+	for key, owned in data.passes do
+		if owned ~= true then
+			data.passes[key] = nil
+		end
+	end
+	local color = Rules.color(data.color)
+	if not color or (color.vip and data.passes.VIP ~= true) then
 		data.color = Rules.firstColor().id
 	end
 	if type(data.records) ~= "table" then
@@ -1223,11 +1330,24 @@ local function sanitize(data)
 	if type(data.purchaseIds) ~= "table" then
 		data.purchaseIds = {}
 	end
+	if type(data.daily) ~= "table" then
+		data.daily = {}
+	end
+	if type(data.daily.last) ~= "number" or data.daily.last ~= data.daily.last then
+		data.daily.last = -1
+	end
+	if not validNumber(data.daily.streak) then
+		data.daily.streak = 0
+	end
+	data.daily.last = math.floor(data.daily.last)
+	data.daily.streak = math.floor(data.daily.streak)
 end
 
 local function onLoaded(player: Player, data)
 	sanitize(data)
 	PlayerState.init(player, data)
+	Daily.refresh(player, data)
+	Passes.apply(player)
 	-- Le client affiche un bandeau quand rien n'est sauvegardé (Studio sans accès aux API).
 	player:SetAttribute("DataNotSaved", PlayerData.isMemoryOnly(player))
 end
@@ -1254,6 +1374,8 @@ Bikes.start()
 Garage.start(city.garagePrompt)
 Jobs.start()
 Stunts.start()
+Daily.start()
+Passes.start()
 Purchases.start()
 
 PlayerData.onLoaded(onLoaded)
@@ -1298,7 +1420,7 @@ local STYLES = {
 
 local FRICTIONLESS = PhysicalProperties.new(0.7, 0, 0, 100, 100)
 
-type Ctx = { model: Model, root: BasePart?, color: Color3, display: boolean }
+type Ctx = { model: Model, root: BasePart?, color: Color3, material: Enum.Material, reflectance: number, display: boolean }
 
 local function add(ctx: Ctx, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, className: string?): BasePart
 	local part = Instance.new(className or "Part") :: BasePart
@@ -1327,7 +1449,8 @@ end
 
 -- Pièce peinte de la couleur choisie par le joueur (repeinte par Bikes.recolor).
 local function paint(ctx: Ctx, name: string, size: Vector3, cf: CFrame, className: string?): BasePart
-	local part = add(ctx, name, size, cf, ctx.color, Enum.Material.Metal, className)
+	local part = add(ctx, name, size, cf, ctx.color, ctx.material, className)
+	part.Reflectance = ctx.reflectance
 	part:SetAttribute("Paint", true)
 	return part
 end
@@ -1504,11 +1627,19 @@ local function physics(ctx: Ctx, s): BasePart
 end
 
 -- bike : entrée de GameConfig.bikes. display = true : moto d'exposition, ancrée et sans physique.
-function BikeBuilder.build(bike, color: Color3, display: boolean?): Model
+-- material et reflectance : aspect de la peinture (Metal sans reflet par défaut, voir Rules.paint).
+function BikeBuilder.build(bike, color: Color3, display: boolean?, material: Enum.Material?, reflectance: number?): Model
 	local s = STYLES[bike.style] or STYLES.city
 	local model = Instance.new("Model")
 	model.Name = bike.id
-	local ctx: Ctx = { model = model, root = nil, color = color, display = display == true }
+	local ctx: Ctx = {
+		model = model,
+		root = nil,
+		color = color,
+		material = material or Enum.Material.Metal,
+		reflectance = reflectance or 0,
+		display = display == true,
+	}
 
 	local chassisY = s.r + 0.95
 	local root = add(ctx, "Chassis", Vector3.new(1.5, 1.2, s.wb * 2 - 0.4), CFrame.new(0, chassisY, 0), DARK)
@@ -1560,10 +1691,12 @@ function BikeBuilder.build(bike, color: Color3, display: boolean?): Model
 end
 
 -- Repeint une moto existante.
-function BikeBuilder.recolor(model: Model, color: Color3)
+function BikeBuilder.recolor(model: Model, color: Color3, material: Enum.Material?, reflectance: number?)
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part:GetAttribute("Paint") then
 			part.Color = color
+			part.Material = material or Enum.Material.Metal
+			part.Reflectance = reflectance or 0
 		end
 	end
 end
@@ -1735,7 +1868,8 @@ local function spawnBike(player: Player, where: CFrame?): Model?
 
 	despawn(player)
 	local bike = Rules.bike(data.equipped) or Rules.firstBike()
-	local model = BikeBuilder.build(bike, Rules.color3(data.color), false)
+	local color, material, reflectance = Rules.paint(data.color)
+	local model = BikeBuilder.build(bike, color, false, material, reflectance)
 	model.Name = `Moto_{player.Name}`
 	model:SetAttribute("Owner", player.UserId)
 	model:PivotTo(placed)
@@ -1775,7 +1909,7 @@ function Bikes.recolor(player: Player)
 	local model = Bikes.get(player)
 	local data = PlayerData.get(player)
 	if model and data then
-		BikeBuilder.recolor(model, Rules.color3(data.color))
+		BikeBuilder.recolor(model, Rules.paint(data.color))
 	end
 end
 
@@ -2753,6 +2887,85 @@ return CityBuilder
 				</Item>
 				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000F">
 					<Properties>
+						<string name="Name">Daily</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Daily (ModuleScript)
+-- Cadeau du jour : un cadeau par jour (UTC), de plus en plus gros sur 7 jours de suite, puis ça
+-- recommence. Un jour manqué remet la série à 1. Le serveur seul décide : le client demande, et le
+-- serveur vérifie la date de la dernière récupération, enregistrée dans les données du joueur.
+-- Attributs pour le client : DailyReady (cadeau disponible), DailyDay (jour 1 à 7 de la série :
+-- celui à récupérer, ou celui récupéré aujourd'hui), DailyNext (heure du prochain, en temps Unix).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"))
+local Economy = require(script.Parent.Economy)
+local PlayerData = require(script.Parent.PlayerData)
+local RemoteGuard = require(script.Parent.RemoteGuard)
+local Remotes = require(script.Parent.Remotes)
+
+local DAY = 86400
+
+local Daily = {}
+
+local function today(): number
+	return math.floor(os.time() / DAY)
+end
+
+-- Série si le joueur récupère aujourd'hui : +1 s'il l'a fait hier, sinon on repart de 1.
+local function nextStreak(data, day: number): number
+	return if data.daily.last == day - 1 then data.daily.streak + 1 else 1
+end
+
+function Daily.refresh(player: Player, data)
+	local day = today()
+	local ready = data.daily.last < day
+	local streak = if ready then nextStreak(data, day) else data.daily.streak
+	player:SetAttribute("DailyReady", ready)
+	player:SetAttribute("DailyDay", Rules.dailyIndex(streak))
+	player:SetAttribute("DailyNext", (day + 1) * DAY)
+end
+
+local function claim(player: Player)
+	local data = PlayerData.get(player)
+	if not data then
+		return
+	end
+	local day = today()
+	if data.daily.last >= day then
+		Remotes.notify(player, "Cadeau déjà récupéré aujourd'hui. Reviens demain !")
+		Daily.refresh(player, data)
+		return
+	end
+	local streak = nextStreak(data, day)
+	data.daily.last = day
+	data.daily.streak = streak
+	Economy.grant(player, Rules.dailyReward(streak), "Gameplay", "Cadeau du jour")
+	PlayerData.saveSoon(player)
+	Daily.refresh(player, data)
+end
+
+function Daily.start()
+	RemoteGuard.connect(Remotes.ClaimDaily, 1, 2, claim)
+	-- Un joueur encore connecté au changement de jour voit son nouveau cadeau.
+	task.spawn(function()
+		while true do
+			task.wait(60)
+			for _, player in Players:GetPlayers() do
+				local data = PlayerData.get(player)
+				if data and player:GetAttribute("DailyReady") == false and data.daily.last < today() then
+					Daily.refresh(player, data)
+				end
+			end
+		end
+	end)
+end
+
+return Daily
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000010">
+					<Properties>
 						<string name="Name">DayNight</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/DayNight (ModuleScript)
 -- Cycle jour-nuit (7 min de jour, 3 min de nuit par défaut) et ambiance : atmosphère, ciel, reflets.
@@ -2860,7 +3073,7 @@ return DayNight
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000010">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000011">
 					<Properties>
 						<string name="Name">Economy</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Economy (ModuleScript)
@@ -2891,12 +3104,17 @@ local function log(player: Player, flowName: string, amount: number, balance: nu
 end
 
 -- reason : texte court affiché à côté du gain (« Livraison », « Saut »...), ou nil pour ne rien afficher.
+-- Le pass Argent ×2 double ce que l'on gagne en jouant (« Gameplay »), pas les euros achetés en Robux.
 function Economy.grant(player: Player, amount: number, transactionType: string, reason: string?): boolean
 	local data = PlayerData.get(player)
 	if not data or not valid(amount) then
 		return false
 	end
 	amount = math.floor(amount)
+	if transactionType == "Gameplay" and data.passes.DoubleMoney == true then
+		amount *= 2
+		reason = if reason then `{reason} ×2` else nil
+	end
 	data.money += amount
 	PlayerState.money(player, data)
 	log(player, "Source", amount, data.money, transactionType, reason)
@@ -2921,7 +3139,7 @@ return Economy
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000011">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000012">
 					<Properties>
 						<string name="Name">Garage</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Garage (ModuleScript)
@@ -2996,6 +3214,10 @@ local function paint(player: Player, colorId: any)
 		RemoteGuard.reject(player, "couleur inconnue")
 		return
 	end
+	if color.vip and data.passes.VIP ~= true then
+		Remotes.notify(player, `La peinture {color.id} est réservée aux VIP.`, "warning")
+		return
+	end
 	data.color = color.id
 	PlayerState.garage(player, data)
 	PlayerData.saveSoon(player)
@@ -3017,7 +3239,7 @@ return Garage
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000012">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
 					<Properties>
 						<string name="Name">Jobs</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Jobs (ModuleScript)
@@ -3356,7 +3578,95 @@ return Jobs
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000014">
+					<Properties>
+						<string name="Name">Passes</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Passes (ModuleScript)
+-- Passes achetés en Robux : Argent ×2 et VIP. Ce sont des produits développeur achetés une fois ;
+-- Purchases appelle Passes.grant, et le pass est gardé pour toujours dans les données du joueur.
+-- Effets : Economy double les gains de jeu (Argent ×2) ; Garage ouvre les peintures VIP ; le client
+-- recharge le turbo 2 fois plus vite (VIP) ; ce module pose le badge VIP au-dessus de la tête.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"))
+local PlayerData = require(script.Parent.PlayerData)
+local PlayerState = require(script.Parent.PlayerState)
+local Remotes = require(script.Parent.Remotes)
+
+local BADGE_NAME = "BadgeVIP"
+
+local Passes = {}
+
+local function addBadge(character: Model)
+	local head = character:WaitForChild("Head", 10)
+	if not head or head:FindFirstChild(BADGE_NAME) then
+		return
+	end
+	local badge = Instance.new("BillboardGui")
+	badge.Name = BADGE_NAME
+	badge.Size = UDim2.fromScale(3, 1)
+	badge.StudsOffset = Vector3.new(0, 2.4, 0)
+	badge.MaxDistance = 120
+	badge.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.Text = "VIP"
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(255, 205, 70)
+	label.TextStrokeTransparency = 0
+	label.Parent = badge
+	badge.Parent = head
+end
+
+local function owns(player: Player, key: string): boolean
+	local data = PlayerData.get(player)
+	return data ~= nil and data.passes[key] == true
+end
+
+-- Effets visibles du pass, à chaque apparition du personnage.
+function Passes.apply(player: Player)
+	if owns(player, "VIP") and player.Character then
+		task.spawn(addBadge, player.Character)
+	end
+end
+
+-- Appelé par Purchases quand le reçu du produit arrive. Renvoie false si les données ne sont pas prêtes,
+-- pour que Roblox renvoie le reçu plus tard. Déjà possédé : rien de plus, mais le reçu est confirmé.
+function Passes.grant(player: Player, key: string): boolean
+	local data = PlayerData.get(player)
+	local pass = Rules.pass(key)
+	if not data or not pass then
+		return false
+	end
+	if data.passes[key] ~= true then
+		data.passes[key] = true
+		PlayerState.passes(player, data)
+		Passes.apply(player)
+		Remotes.notify(player, `Pass {pass.name} activé, pour toujours !`, "success")
+	end
+	return true
+end
+
+function Passes.start()
+	local function watch(player: Player)
+		player.CharacterAdded:Connect(function()
+			Passes.apply(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+end
+
+return Passes
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000015">
 					<Properties>
 						<string name="Name">PlayerData</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/PlayerData (ModuleScript)
@@ -3406,6 +3716,8 @@ local DEFAULT_DATA = {
 	medals = {}, -- meilleure médaille de chaque course
 	deliveries = 0,
 	purchaseIds = {}, -- reçus de produits développeur déjà accordés
+	passes = {}, -- passes achetés en Robux : [clé] = true, pour toujours
+	daily = { last = -1, streak = 0 }, -- cadeau du jour : dernier jour récupéré (jours UTC depuis 1970) et série
 }
 
 type Session = { data: { [string]: any }, token: string, saving: boolean, saveQueued: boolean, memoryOnly: boolean }
@@ -3656,12 +3968,12 @@ return PlayerData
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000014">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000016">
 					<Properties>
 						<string name="Name">PlayerState</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/PlayerState (ModuleScript)
 -- Recopie les données du serveur là où le client peut les lire : attributs du Player
--- (Money, Bikes, Equipped, Color, Record_*, Medal_*) et leaderstats pour la liste des joueurs.
+-- (Money, Bikes, Equipped, Color, Record_*, Medal_*, Pass_*) et leaderstats pour la liste des joueurs.
 -- Le client ne fait qu'afficher ces valeurs ; il ne les renvoie jamais.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -3696,6 +4008,14 @@ function PlayerState.init(player: Player, data)
 	PlayerState.garage(player, data)
 	PlayerState.records(player, data)
 	PlayerState.deliveries(player, data)
+	PlayerState.passes(player, data)
+end
+
+-- Pass_DoubleMoney, Pass_VIP : posés par le serveur, donc fiables (Economy lit Pass_DoubleMoney).
+function PlayerState.passes(player: Player, data)
+	for _, pass in Config.passes do
+		player:SetAttribute(`Pass_{pass.key}`, data.passes[pass.key] == true)
+	end
 end
 
 function PlayerState.money(player: Player, data)
@@ -3736,7 +4056,7 @@ return PlayerState
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000015">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000017">
 					<Properties>
 						<string name="Name">Purchases</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Purchases (ModuleScript)
@@ -3748,6 +4068,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local Economy = require(script.Parent.Economy)
+local Passes = require(script.Parent.Passes)
 local PlayerData = require(script.Parent.PlayerData)
 local Remotes = require(script.Parent.Remotes)
 
@@ -3764,6 +4085,15 @@ for _, product in Config.products do
 	end
 	PRODUCTS[product.id] = function(player: Player): boolean
 		return Economy.grant(player, product.money, "IAP", "Achat")
+	end
+end
+-- Passes (Argent ×2, VIP) : produits achetés une fois, gardés pour toujours.
+for _, pass in Config.passes do
+	if pass.id <= 0 then
+		continue
+	end
+	PRODUCTS[pass.id] = function(player: Player): boolean
+		return Passes.grant(player, pass.key)
 	end
 end
 
@@ -3832,7 +4162,7 @@ return Purchases
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000016">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000018">
 					<Properties>
 						<string name="Name">RemoteGuard</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/RemoteGuard (ModuleScript)
@@ -3896,7 +4226,7 @@ return RemoteGuard
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000017">
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000019">
 					<Properties>
 						<string name="Name">Remotes</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Remotes (ModuleScript)
@@ -3929,6 +4259,7 @@ Remotes.RequestEquipBike = event("RequestEquipBike") -- (bikeId) choisir une mot
 Remotes.RequestColor = event("RequestColor") -- (colorId) changer la couleur
 Remotes.RequestMission = event("RequestMission") -- ("delivery") ou ("race", raceId)
 Remotes.CancelMission = event("CancelMission") -- () arrêter la mission en cours
+Remotes.ClaimDaily = event("ClaimDaily") -- () récupérer le cadeau du jour
 
 -- Serveur vers client : uniquement de l'affichage.
 Remotes.PurchaseGranted = event("PurchaseGranted") -- (productId) achat Robux accordé ET sauvegardé
@@ -3944,7 +4275,7 @@ return Remotes
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX00000000000000000000000000000018">
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000001A">
 					<Properties>
 						<string name="Name">Stunts</string>
 						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Stunts (ModuleScript)
@@ -4052,19 +4383,19 @@ return Stunts
 			</Item>
 		</Item>
 	</Item>
-	<Item class="StarterPlayer" referent="RBX00000000000000000000000000000019">
+	<Item class="StarterPlayer" referent="RBX0000000000000000000000000000001B">
 		<Properties>
 			<string name="Name">StarterPlayer</string>
 		</Properties>
-		<Item class="StarterPlayerScripts" referent="RBX0000000000000000000000000000001A">
+		<Item class="StarterPlayerScripts" referent="RBX0000000000000000000000000000001C">
 			<Properties>
 				<string name="Name">StarterPlayerScripts</string>
 			</Properties>
-			<Item class="Folder" referent="RBX0000000000000000000000000000001B">
+			<Item class="Folder" referent="RBX0000000000000000000000000000001D">
 				<Properties>
 					<string name="Name">Client</string>
 				</Properties>
-				<Item class="LocalScript" referent="RBX0000000000000000000000000000001C">
+				<Item class="LocalScript" referent="RBX0000000000000000000000000000001E">
 					<Properties>
 						<string name="Name">BikeController</string>
 						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/BikeController (LocalScript)
@@ -4378,7 +4709,9 @@ local function step(dt: number)
 	if boosting then
 		d.boost = math.max(0, d.boost - dt)
 	else
-		d.boost = math.min(D.boostSeconds, d.boost + dt * D.boostSeconds / D.boostRecharge)
+		-- Le pass VIP recharge le turbo 2 fois plus vite.
+		local recharge = D.boostRecharge / (if player:GetAttribute("Pass_VIP") == true then 2 else 1)
+		d.boost = math.min(D.boostSeconds, d.boost + dt * D.boostSeconds / recharge)
 	end
 	local maxSpeed = bike.speed * (if boosting then D.boostSpeed else 1)
 	local accel = bike.accel * (if boosting then D.boostAccel else 1)
@@ -4482,7 +4815,7 @@ RunService.PreSimulation:Connect(step)
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="LocalScript" referent="RBX0000000000000000000000000000001D">
+				<Item class="LocalScript" referent="RBX0000000000000000000000000000001F">
 					<Properties>
 						<string name="Name">Hud</string>
 						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/Hud (LocalScript)
@@ -4490,8 +4823,8 @@ RunService.PreSimulation:Connect(step)
 -- objectif avec chrono, compteur de vitesse et turbo, mini-carte, garage (motos, couleurs, euros en
 -- Robux), panneau des missions et messages. Le client affiche les attributs que le serveur pose sur le
 -- Player et n'envoie que des intentions (« acheter la Trail ») que le serveur vérifie.
--- À la manette (console) : croix directionnelle pour Moto / Garage / Missions / carte, A pour valider
--- dans les panneaux, B pour les fermer.
+-- À la manette (console) : croix directionnelle pour Moto / Garage / Missions / carte, L1 pour le cadeau
+-- du jour, A pour valider dans les panneaux, B pour les fermer.
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -4517,6 +4850,7 @@ local requestBuyBike = Remotes:WaitForChild("RequestBuyBike") :: RemoteEvent
 local requestEquipBike = Remotes:WaitForChild("RequestEquipBike") :: RemoteEvent
 local requestColor = Remotes:WaitForChild("RequestColor") :: RemoteEvent
 local requestMission = Remotes:WaitForChild("RequestMission") :: RemoteEvent
+local claimDaily = Remotes:WaitForChild("ClaimDaily") :: RemoteEvent
 local cancelMission = Remotes:WaitForChild("CancelMission") :: RemoteEvent
 local purchaseGranted = Remotes:WaitForChild("PurchaseGranted") :: RemoteEvent
 local notifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
@@ -4680,7 +5014,7 @@ end
 
 local topLeft = create("Frame", {
 	Position = UDim2.fromOffset(12, 12),
-	Size = UDim2.fromOffset(300, 124),
+	Size = UDim2.fromOffset(320, 124),
 	BackgroundTransparency = 1,
 	Parent = gui,
 })
@@ -4706,6 +5040,24 @@ local moneyText = text({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Parent = moneyPill,
 })
+
+-- Cadeau du jour, à droite de l'argent ; le point rouge dit qu'il est prêt.
+local giftButton = button({
+	Position = UDim2.fromOffset(258, 0),
+	Size = UDim2.fromOffset(54, 54),
+	BackgroundColor3 = COLORS.gold,
+	Text = "🎁",
+	Parent = topLeft,
+})
+local giftDot = create("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, 0, 0, 0),
+	Size = UDim2.fromOffset(16, 16),
+	BackgroundColor3 = COLORS.red,
+	Visible = false,
+	ZIndex = 3,
+	Parent = giftButton,
+}, { corner(0.5), create("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2 }) })
 
 local buttonRow = create("Frame", {
 	Position = UDim2.fromOffset(0, 64),
@@ -5143,6 +5495,16 @@ for index, bike in Config.bikes do
 	table.insert(bikeCards, { bike = bike, action = action })
 end
 
+-- Achat d'un pass (produit Robux acheté une fois).
+local function promptPass(key: string)
+	local pass = Rules.pass(key)
+	if pass and pass.id > 0 then
+		MarketplaceService:PromptProductPurchase(player, pass.id)
+	else
+		toast("Achat pas encore disponible.", "warning")
+	end
+end
+
 -- Couleurs.
 local colorCard = create("Frame", {
 	Size = UDim2.new(1, -12, 0, 118),
@@ -5171,15 +5533,86 @@ local swatches: { [string]: TextButton } = {}
 for _, color in Config.colors do
 	local swatch = create("TextButton", {
 		BackgroundColor3 = Color3.fromRGB(color.rgb[1], color.rgb[2], color.rgb[3]),
-		Text = "",
+		Text = if color.vip then "VIP" else "",
+		Font = TITLE_FONT,
+		TextScaled = true,
+		TextColor3 = COLORS.text,
+		TextStrokeTransparency = 0.2,
 		AutoButtonColor = true,
 		ZIndex = 13,
 		Parent = swatchRow,
-	}, { cornerPx(8), create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = Color3.new(1, 1, 1), Transparency = 1 }) })
+	}, {
+		cornerPx(8),
+		padding(5),
+		create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = Color3.new(1, 1, 1), Transparency = 1 }),
+	})
 	swatch.Activated:Connect(function()
+		if color.vip and player:GetAttribute("Pass_VIP") ~= true then
+			toast(`La peinture {color.id} est réservée aux VIP.`, "warning")
+			promptPass("VIP")
+			return
+		end
 		requestColor:FireServer(color.id)
 	end)
 	swatches[color.id] = swatch
+end
+
+-- Passes : achetés une fois, gardés pour toujours.
+local PASS_ROW = 80
+local passCard = create("Frame", {
+	Size = UDim2.new(1, -12, 0, 44 + PASS_ROW * #Config.passes),
+	BackgroundColor3 = COLORS.panelLight,
+	LayoutOrder = 150,
+	ZIndex = 11,
+	Parent = garageList,
+}, { cornerPx(10) })
+text({
+	Position = UDim2.fromOffset(14, 8),
+	Size = UDim2.fromOffset(460, 26),
+	Font = TITLE_FONT,
+	Text = "Passes : achetés une fois, gardés pour toujours",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 12,
+	Parent = passCard,
+})
+local passButtons: { [string]: TextButton } = {}
+for index, pass in Config.passes do
+	local y = 42 + (index - 1) * PASS_ROW
+	text({
+		Position = UDim2.fromOffset(14, y),
+		Size = UDim2.fromOffset(440, 28),
+		Font = TITLE_FONT,
+		Text = pass.name,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	text({
+		Position = UDim2.fromOffset(14, y + 30),
+		Size = UDim2.new(1, -200, 0, 40),
+		Text = pass.short,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	local buy = button({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, y + 10),
+		Size = UDim2.fromOffset(160, 52),
+		BackgroundColor3 = COLORS.orange,
+		Text = `{pass.robux} R$`,
+		ZIndex = 12,
+		Parent = passCard,
+	})
+	buy.Activated:Connect(function()
+		if player:GetAttribute(`Pass_{pass.key}`) ~= true then
+			promptPass(pass.key)
+		end
+	end)
+	passButtons[pass.key] = buy
 end
 
 -- Euros contre des Robux.
@@ -5230,6 +5663,12 @@ local function refreshGarage()
 			action.Text = `Acheter {Format.money(bike.price)}`
 			action.BackgroundColor3 = if money() >= bike.price then COLORS.green else COLORS.grey
 		end
+	end
+	for key, buy in passButtons do
+		local hasPass = player:GetAttribute(`Pass_{key}`) == true
+		local pass = Rules.pass(key)
+		buy.Text = if hasPass then "Acquis ✓" elseif pass then `{pass.robux} R$` else ""
+		buy.BackgroundColor3 = if hasPass then COLORS.grey else COLORS.orange
 	end
 	local current = player:GetAttribute("Color")
 	for id, swatch in swatches do
@@ -5411,6 +5850,165 @@ local function refreshMissions()
 	end
 end
 
+-- Cadeau du jour -------------------------------------------------------------------------------------------------
+-- Le serveur décide (DailyReady, DailyDay, DailyNext) ; le client affiche les 7 jours et demande le cadeau.
+
+local dailyPanel, dailyList = modal("Cadeau du jour")
+dailyPanel.Size = UDim2.fromOffset(640, 330)
+local dailyRow = create("Frame", {
+	Size = UDim2.new(1, -12, 0, 108),
+	BackgroundTransparency = 1,
+	LayoutOrder = 1,
+	ZIndex = 11,
+	Parent = dailyList,
+}, {
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+type DayTile = { tile: Frame, value: TextLabel, check: TextLabel, outline: UIStroke }
+local dayTiles: { DayTile } = {}
+for index in Config.daily.rewards do
+	local outline = create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = COLORS.gold, Transparency = 1 })
+	local tile = create("Frame", {
+		Size = UDim2.fromOffset(76, 104),
+		BackgroundColor3 = COLORS.panelLight,
+		LayoutOrder = index,
+		ZIndex = 12,
+		Parent = dailyRow,
+	}, { cornerPx(10), outline })
+	text({ Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 0, 22), Text = `Jour {index}`, ZIndex = 13, Parent = tile })
+	local value = text({
+		Position = UDim2.fromOffset(4, 34),
+		Size = UDim2.new(1, -8, 0, 28),
+		Font = TITLE_FONT,
+		TextColor3 = COLORS.gold,
+		ZIndex = 13,
+		Parent = tile,
+	})
+	local check = text({
+		Position = UDim2.fromOffset(4, 68),
+		Size = UDim2.new(1, -8, 0, 28),
+		Font = TITLE_FONT,
+		Text = "",
+		TextColor3 = KIND_COLORS.success,
+		ZIndex = 13,
+		Parent = tile,
+	})
+	table.insert(dayTiles, { tile = tile, value = value, check = check, outline = outline })
+end
+local dailyStatus = text({
+	Size = UDim2.new(1, -12, 0, 26),
+	LayoutOrder = 2,
+	Text = "",
+	TextColor3 = COLORS.muted,
+	ZIndex = 12,
+	Parent = dailyList,
+})
+local claimButton = button({
+	Size = UDim2.new(1, -12, 0, 56),
+	LayoutOrder = 3,
+	BackgroundColor3 = COLORS.green,
+	Text = "Récupérer",
+	ZIndex = 12,
+	Parent = dailyList,
+})
+
+local function dailyAmount(index: number): number
+	local amount = Config.daily.rewards[index] or 0
+	return if player:GetAttribute("Pass_DoubleMoney") == true then amount * 2 else amount
+end
+
+local function duration(seconds: number): string
+	local hours = math.floor(seconds / 3600)
+	local minutes = math.floor((seconds % 3600) / 60)
+	if hours > 0 then
+		return `{hours} h {minutes} min`
+	end
+	return if minutes > 0 then `{minutes} min` else "moins d'une minute"
+end
+
+local function refreshDaily()
+	local ready = player:GetAttribute("DailyReady") == true
+	local rawDay = player:GetAttribute("DailyDay")
+	local day = if type(rawDay) == "number" then rawDay else 1
+	local count = #Config.daily.rewards
+	local upcoming = if ready then day else (day % count) + 1
+	for index, t in dayTiles do
+		local claimed = index < day or (index == day and not ready)
+		t.value.Text = Format.money(dailyAmount(index))
+		t.check.Text = if claimed then "✓" else ""
+		t.tile.BackgroundColor3 = if claimed then COLORS.grey else COLORS.panelLight
+		t.outline.Transparency = if index == upcoming then 0 else 1
+	end
+	if ready then
+		claimButton.Text = `Récupérer {Format.money(dailyAmount(day))}`
+		claimButton.BackgroundColor3 = COLORS.green
+		dailyStatus.Text = "Reviens chaque jour : le cadeau grossit jusqu'au jour 7. Un jour manqué, la série repart à 1."
+	else
+		local nextAt = player:GetAttribute("DailyNext")
+		local left = if type(nextAt) == "number" then math.max(0, nextAt - Workspace:GetServerTimeNow()) else 0
+		claimButton.Text = `Prochain cadeau dans {duration(left)}`
+		claimButton.BackgroundColor3 = COLORS.grey
+		dailyStatus.Text = `Jour {day} récupéré. Reviens demain pour le jour {upcoming} !`
+	end
+	giftDot.Visible = ready
+end
+
+claimButton.Activated:Connect(function()
+	if player:GetAttribute("DailyReady") == true then
+		claimDaily:FireServer()
+		task.delay(1.5, function()
+			if player:GetAttribute("DailyReady") ~= true then
+				dailyPanel.Visible = false
+			end
+		end)
+	end
+end)
+giftButton.Activated:Connect(function()
+	refreshDaily()
+	toggle(dailyPanel)
+end)
+
+-- Une fois par session, le cadeau s'ouvre tout seul quelques secondes après l'arrivée s'il est prêt.
+local dailyShown = false
+local function maybeShowDaily()
+	if dailyShown or player:GetAttribute("DailyReady") ~= true then
+		return
+	end
+	dailyShown = true
+	task.delay(4, function()
+		for _, frame in panels do
+			if frame.Visible then
+				return
+			end
+		end
+		if player:GetAttribute("DailyReady") == true then
+			refreshDaily()
+			dailyPanel.Visible = true
+		end
+	end)
+end
+for _, name in { "DailyReady", "DailyDay", "DailyNext", "Pass_DoubleMoney" } do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		refreshDaily()
+		maybeShowDaily()
+	end)
+end
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if dailyPanel.Visible then
+			refreshDaily()
+		end
+	end
+end)
+refreshDaily()
+maybeShowDaily()
+
 -- Mises à jour ------------------------------------------------------------------------------------------------
 
 local function refreshMoney()
@@ -5453,6 +6051,9 @@ for _, name in { "Money" } do
 end
 for _, name in { "Bikes", "Equipped", "Color" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshGarage)
+end
+for _, pass in Config.passes do
+	player:GetAttributeChangedSignal(`Pass_{pass.key}`):Connect(refreshGarage)
 end
 for _, name in { "MissionKind", "MissionText" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshObjective)
@@ -5513,6 +6114,7 @@ badge(bikeButton, Enum.KeyCode.DPadUp, topRight, 3)
 badge(garageButton, Enum.KeyCode.DPadLeft, topRight, 3)
 badge(missionsButton, Enum.KeyCode.DPadRight, topRight, 3)
 badge(mapHolder, Enum.KeyCode.DPadDown, UDim2.fromOffset(0, 0), 8)
+badge(giftButton, Enum.KeyCode.ButtonL1, UDim2.new(1, 0, 1, 0), 3)
 for _, frame in panels do
 	local close = frame:FindFirstChild("Fermer")
 	if close then
@@ -5542,6 +6144,9 @@ local function onShortcut(_, state: Enum.UserInputState, input: InputObject)
 		toggle(missionsPanel)
 	elseif key == Enum.KeyCode.DPadDown then
 		toggleMap()
+	elseif key == Enum.KeyCode.ButtonL1 then
+		refreshDaily()
+		toggle(dailyPanel)
 	end
 	return Enum.ContextActionResult.Sink
 end
@@ -5616,7 +6221,8 @@ local function onPanelsChanged()
 			Enum.KeyCode.DPadUp,
 			Enum.KeyCode.DPadLeft,
 			Enum.KeyCode.DPadRight,
-			Enum.KeyCode.DPadDown
+			Enum.KeyCode.DPadDown,
+			Enum.KeyCode.ButtonL1
 		)
 		local selected = GuiService.SelectedObject
 		if selected then
@@ -5748,7 +6354,7 @@ end)
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="LocalScript" referent="RBX0000000000000000000000000000001E">
+				<Item class="LocalScript" referent="RBX00000000000000000000000000000020">
 					<Properties>
 						<string name="Name">Objective</string>
 						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/Objective (LocalScript)
@@ -5867,7 +6473,7 @@ end)
 ]]></ProtectedString>
 					</Properties>
 				</Item>
-				<Item class="LocalScript" referent="RBX0000000000000000000000000000001F">
+				<Item class="LocalScript" referent="RBX00000000000000000000000000000021">
 					<Properties>
 						<string name="Name">Traffic</string>
 						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/Traffic (LocalScript)

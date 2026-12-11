@@ -9,24 +9,27 @@ En ligne et public (16 ans et plus) depuis le 11/12/2026 : https://www.roblox.co
 - **La ville** : 8 × 8 pâtés de maisons séparés par 18 rues qui ont toutes un nom (plaques bleues à chaque carrefour : Rue Victor Hugo, Avenue Foch...). Il y a des tours de verre au centre, des commerces avec vitrines et auvents, des quartiers de maisons avec jardins, une zone industrielle, deux parcs avec étang, et une Grand-Place avec l'hôtel de ville, une fontaine et le point d'apparition. On y trouve aussi la concession Moto Shop, une station-service, une zone de cascades, une plage avec palmiers face à la mer, et des montagnes à l'horizon. S'ajoutent les trottoirs, lampadaires, passages piétons, feux tricolores au centre, arbres d'alignement le long des avenues et voitures garées.
 - **La circulation** : des voitures roulent à droite, tournent aux carrefours, s'arrêtent au feu rouge et derrière les autres véhicules. Les feux sont les mêmes pour tous les joueurs.
 - **Jour et nuit** : un cycle de 10 minutes. La nuit, les lampadaires, les vitrines et une partie des fenêtres s'allument.
-- **Les motos** : Scooter (offert), Moto urbaine (1 500 €), Trail (5 000 €), Roadster (15 000 €), Sportive (45 000 €) et Superbike (120 000 €), en 12 couleurs. On les penche dans les virages. Il y a un turbo qui se recharge, la roue arrière, et des sauts sur les tremplins.
+- **Les motos** : Scooter (offert), Moto urbaine (1 500 €), Trail (5 000 €), Roadster (15 000 €), Sportive (45 000 €) et Superbike (120 000 €), en 12 couleurs (plus 3 peintures VIP : Or, Chrome, Néon). On les penche dans les virages. Il y a un turbo qui se recharge, la roue arrière, et des sauts sur les tremplins.
 - **Gagner de l'argent** :
   - **Livraisons** : récupérer une commande dans un commerce (Pizzeria Bella, Boulangerie Dupont, Sushi Tokyo, Burger Express), puis la livrer à une vraie adresse (« 24 rue Pasteur ») avant la fin du chrono. On gagne 50 % de plus à l'heure.
   - **Courses** : Tour du centre, Les zigzags, Grand tour de la ville, avec des médailles d'or, d'argent et de bronze et un record sauvegardé.
   - **Cascades** : sauts et roues arrière, avec un plafond par minute.
 - **Interface** : argent, boutons Moto / Garage / Missions, nom de la rue où l'on roule, objectif avec chrono et distance, colonne lumineuse sur le point à atteindre, compteur de vitesse avec jauge de turbo, et mini-carte (un appui l'agrandit). Sur téléphone, il y a des boutons TURBO et ROUE AR. Au clavier : ZQSD/WASD ou les flèches, Maj pour le turbo, E pour la roue arrière, Espace pour descendre. À la manette (PlayStation, Xbox) : R2 pour accélérer, L2 pour freiner, X (Carré) pour le turbo, Y (Triangle) pour la roue arrière, A (Croix) pour descendre ; la croix directionnelle ouvre Moto (haut), Garage (gauche), Missions (droite) et agrandit la carte (bas) ; dans un panneau, A valide et B ferme. Le jeu est ouvert aux consoles (`consoleEnabled`, activé par l'API le 11/12/2026).
-- **Robux** : « +5 000 € » (49 R$) et « +30 000 € » (199 R$), dans le Garage.
-- **Sauvegarde** : argent, motos, moto choisie, couleur, records, médailles et nombre de livraisons, avec un verrou de session et des réessais.
+- **Robux**, dans le Garage :
+  - « +5 000 € » (49 R$) et « +30 000 € » (199 R$) ;
+  - deux passes achetés une fois et gardés pour toujours : **Argent ×2** (149 R$, double l'argent gagné en jouant, pas les euros achetés) et **VIP** (99 R$, peintures Or, Chrome et Néon, turbo rechargé 2 fois plus vite, badge « VIP » au-dessus de la tête). La clé API n'a pas le droit de créer de vrais passes de jeu (« game-pass:write ») : ce sont donc des produits développeur, que le jeu enregistre dans les données du joueur (`passes`). Leurs icônes sont dans `images/pass-*.png`.
+- **Cadeau du jour** : bouton 🎁 à côté de l'argent (L1 à la manette), qui s'ouvre tout seul à l'arrivée s'il est prêt. 300, 500, 800, 1 200, 1 600, 2 200 puis 3 500 € sur 7 jours de suite, puis ça recommence ; un jour manqué remet la série à 1. Les jours sont comptés en UTC, et c'est le serveur qui vérifie (`daily` dans les données).
+- **Sauvegarde** : argent, motos, moto choisie, couleur, records, médailles, nombre de livraisons, passes et série du cadeau du jour, avec un verrou de session et des réessais.
 
 ## Mettre en ligne
 
-**Déjà fait le 11/12/2026 :** le jeu existe (univers `10784721992`, lieu `88044880742824`, dans `outils/experience.json`), il s'appelle « Moto Ville », les produits « +5 000 € » et « +30 000 € » sont créés (ID dans `GameConfig.json`), et le place est publié.
+**Déjà fait le 11/12/2026 :** le jeu existe (univers `10784721992`, lieu `88044880742824`, dans `outils/experience.json`), il s'appelle « Moto Ville », les produits « +5 000 € » et « +30 000 € » sont créés (ID dans `GameConfig.json`), et le place est publié. Ajoutés ensuite le même jour : les passes Argent ×2 (`3743254924`) et VIP (`3743254950`), et le cadeau du jour (version 4).
 
 `outils/publier.py` crée le jeu, les produits Robux et publie le place, sans Studio, avec une clé API Open Cloud. C'est la même méthode et la même clé que pour le Simulateur de minage : voir « Publier sans Studio » dans `../simulateur-minage/README.md`. Dans un environnement cloud de Claude Code, la clé est dans les **Secrets réseau** (site `apis.roblox.com`, en-tête `x-api-key`), et le script se lance avec `ROBLOX_API_KEY=dummy`.
 
 ```
 python3 outils/publier.py --creer      # une seule fois : crée le jeu, ID dans outils/experience.json
-python3 outils/publier.py --produit    # une seule fois : crée les deux produits, ID dans GameConfig.json
+python3 outils/publier.py --produit    # crée les produits et passes encore à 0, ID dans GameConfig.json
 python3 build_place.py                 # régénère MotoVille.rbxlx et MotoVille.rbxl
 python3 outils/publier.py              # publie (à refaire après chaque changement)
 ```

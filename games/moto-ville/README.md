@@ -33,6 +33,8 @@ python3 outils/publier.py              # publie (à refaire après chaque change
 
 Ensuite, avec ton compte : teste le jeu en ligne, remplis le questionnaire de maturité, rends le jeu public (**Publish settings > Manage Audience**), et ajoute l'icône et les miniatures de `images/` (**Infos de base**). Les étapes sont détaillées dans le README du Simulateur de minage.
 
+Les images sont prêtes dans `images/` : `icone.png` (512 × 512) et trois miniatures en 1920 × 1080, à mettre dans cet ordre : `miniature-1-ville.png`, `miniature-2-motos.png`, `miniature-3-missions.png`. `node outils/images.js` les redessine à partir des motos, des couleurs et du plan de `GameConfig.json` (police Lilita One, licence OFL dans `images/police/`).
+
 Dans Studio, ouvre `MotoVille.rbxlx`. Pour tester la sauvegarde, active **Game Settings > Security > Enable Studio Access to API Services**. Les données de Studio vont dans le magasin `MotoVille_dev`, celles du jeu en ligne dans `MotoVille_v1`.
 
 ## Où est quoi

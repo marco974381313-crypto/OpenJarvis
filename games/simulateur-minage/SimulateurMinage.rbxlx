@@ -309,7 +309,7 @@ return {
 	},
 	products = {
 		{
-			id = 0,
+			id = 3743127165,
 			coins = 5000,
 			robux = 49,
 			label = "+5 000 pièces",

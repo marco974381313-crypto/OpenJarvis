@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Construit SimulateurMinage.rbxlx à partir de default.project.json, sans Rojo.
+"""Construit le place à partir de default.project.json, sans Rojo.
+
+Deux fichiers, avec le même contenu :
+- SimulateurMinage.rbxlx (XML), lisible, à ouvrir dans Studio ;
+- SimulateurMinage.rbxl (binaire), celui que publie outils/publier.py : l'API
+  Open Cloud refuse les places XML (« Place Content Corrupted »).
 
 Ce script ne gère que ce dont ce projet a besoin, avec les règles de nommage de Rojo :
 dossiers, `*.server.luau` (Script), `*.client.luau` (LocalScript),
 `*.luau` (ModuleScript) et modules JSON (`*.json`, ModuleScript qui renvoie la table).
-Si Rojo est installé, `rojo build -o SimulateurMinage.rbxlx` donne le même place.
+Si Rojo est installé, `rojo build -o SimulateurMinage.rbxl` donne le même place.
 
 Utilisation :
-    python3 build_place.py            # écrit SimulateurMinage.rbxlx
-    python3 build_place.py --check    # échoue si le fichier .rbxlx n'est pas à jour
+    python3 build_place.py            # écrit les deux fichiers et les relit
+    python3 build_place.py --check    # échoue si l'un des deux n'est pas à jour
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import argparse
 import json
 import math
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -26,6 +32,7 @@ from xml.sax.saxutils import escape, quoteattr
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "default.project.json"
 OUTPUT = ROOT / "SimulateurMinage.rbxlx"
+OUTPUT_BINARY = ROOT / "SimulateurMinage.rbxl"
 
 SCRIPT_SUFFIXES = {
     ".server.luau": "Script",
@@ -199,6 +206,146 @@ def build() -> tuple[str, list[Item]]:
     return "\n".join(lines) + "\n", services
 
 
+# Format binaire : en-tête, puis des blocs META, INST (une classe et ses instances),
+# PROP (une propriété pour toutes les instances d'une classe), PRNT (les parents)
+# et END. Les blocs sont écrits non compressés (longueur compressée 0), ce que le
+# format autorise. Name et Source sont des chaînes (type 0x01).
+BINARY_MAGIC = b"<roblox!\x89\xff\r\n\x1a\n"
+STRING_TYPE = 0x01
+
+
+def pack_string(text: str) -> bytes:
+    raw = text.encode("utf-8")
+    return struct.pack("<I", len(raw)) + raw
+
+
+def pack_referents(refs: list[int]) -> bytes:
+    """Entiers 32 bits : écarts successifs, zigzag, gros-boutiste, octets entrelacés."""
+    words, last = [], 0
+    for ref in refs:
+        delta, last = ref - last, ref
+        words.append(struct.pack(">I", ((delta << 1) ^ (delta >> 31)) & 0xFFFFFFFF))
+    return bytes(word[i] for i in range(4) for word in words)
+
+
+def unpack_referents(data: bytes, offset: int, count: int) -> tuple[list[int], int]:
+    refs, last = [], 0
+    for n in range(count):
+        word = bytes(data[offset + i * count + n] for i in range(4))
+        zigzag = struct.unpack(">I", word)[0]
+        last += (zigzag >> 1) ^ -(zigzag & 1)
+        refs.append(last)
+    return refs, offset + 4 * count
+
+
+def chunk(name: bytes, data: bytes) -> bytes:
+    return name + struct.pack("<III", 0, len(data), 0) + data
+
+
+def build_binary(services: list[Item]) -> bytes:
+    nodes: list[tuple[Item, int, bool]] = []  # (élément, référent du parent, service)
+
+    def walk(item: Item, parent: int) -> None:
+        ref = len(nodes)
+        nodes.append((item, parent, parent < 0))
+        for child in item.children:
+            walk(child, ref)
+
+    for service in services:
+        walk(service, -1)
+    classes: dict[str, list[int]] = {}
+    for ref, (item, _, _) in enumerate(nodes):
+        classes.setdefault(item.class_name, []).append(ref)
+    names = sorted(classes)
+
+    out = bytearray(BINARY_MAGIC)
+    out += struct.pack("<HII", 0, len(names), len(nodes)) + bytes(8)
+    meta = pack_string("ExplicitAutoJoints") + pack_string("true")
+    out += chunk(b"META", struct.pack("<I", 1) + meta)
+    for class_id, name in enumerate(names):
+        refs = classes[name]
+        service = nodes[refs[0]][2]
+        if any(nodes[ref][2] != service for ref in refs):
+            raise SystemExit(f"{name} : classe à la fois service et non-service")
+        data = struct.pack("<I", class_id) + pack_string(name)
+        data += struct.pack("<BI", int(service), len(refs)) + pack_referents(refs)
+        if service:
+            data += bytes([1]) * len(refs)
+        out += chunk(b"INST", data)
+    for class_id, name in enumerate(names):
+        items = [nodes[ref][0] for ref in classes[name]]
+        props = {"Name": [item.name for item in items]}
+        if any(item.source is not None for item in items):
+            props["Source"] = [item.source or "" for item in items]
+        for prop, values in props.items():
+            data = struct.pack("<I", class_id) + pack_string(prop)
+            data += bytes([STRING_TYPE]) + b"".join(pack_string(v) for v in values)
+            out += chunk(b"PROP", data)
+    parents = [parent for _, parent, _ in nodes]
+    data = struct.pack("<BI", 0, len(nodes))
+    data += pack_referents(list(range(len(nodes)))) + pack_referents(parents)
+    out += chunk(b"PRNT", data)
+    out += b"END\x00" + struct.pack("<III", 0, 9, 0) + b"</roblox>"
+    return bytes(out)
+
+
+def read_binary(data: bytes) -> dict[str, str]:
+    """Relit un .rbxl écrit par build_binary : chemin de chaque script -> source."""
+    if not data.startswith(BINARY_MAGIC):
+        raise SystemExit("rbxl : en-tête invalide")
+    offset = len(BINARY_MAGIC)
+    _, class_count, instance_count = struct.unpack_from("<HII", data, offset)
+    offset += 10 + 8
+    class_refs: dict[int, list[int]] = {}
+    names: dict[int, str] = {}
+    sources: dict[int, str] = {}
+    parents: dict[int, int] = {}
+
+    def read_string(pos: int) -> tuple[str, int]:
+        (size,) = struct.unpack_from("<I", body, pos)
+        return body[pos + 4 : pos + 4 + size].decode("utf-8"), pos + 4 + size
+
+    while True:
+        name = data[offset : offset + 4]
+        compressed, size, _ = struct.unpack_from("<III", data, offset + 4)
+        if compressed:
+            raise SystemExit("rbxl : bloc compressé inattendu")
+        body = data[offset + 16 : offset + 16 + size]
+        offset += 16 + size
+        if name == b"END\x00":
+            break
+        if name == b"INST":
+            (class_id,) = struct.unpack_from("<I", body, 0)
+            _, pos = read_string(4)
+            _, count = struct.unpack_from("<BI", body, pos)
+            class_refs[class_id], _ = unpack_referents(body, pos + 5, count)
+        elif name == b"PROP":
+            (class_id,) = struct.unpack_from("<I", body, 0)
+            prop, pos = read_string(4)
+            if body[pos] != STRING_TYPE:
+                raise SystemExit(f"rbxl : type inattendu pour {prop}")
+            pos += 1
+            for ref in class_refs[class_id]:
+                value, pos = read_string(pos)
+                if prop == "Name":
+                    names[ref] = value
+                elif prop == "Source":
+                    sources[ref] = value
+        elif name == b"PRNT":
+            (count,) = struct.unpack_from("<I", body, 1)
+            children, pos = unpack_referents(body, 5, count)
+            owners, _ = unpack_referents(body, pos, count)
+            parents.update(zip(children, owners))
+    if len(class_refs) != class_count or len(names) != instance_count:
+        raise SystemExit("rbxl : nombre de classes ou d'instances incohérent")
+
+    def path(ref: int) -> str:
+        parent = parents[ref]
+        return names[ref] if parent < 0 else f"{path(parent)}.{names[ref]}"
+
+    return {path(ref): source for ref, source in sources.items()}
+
+
 def collect_scripts(items: list[Item], prefix: str = "") -> dict[str, str]:
     scripts = {}
     for item in items:
@@ -207,6 +354,17 @@ def collect_scripts(items: list[Item], prefix: str = "") -> dict[str, str]:
             scripts[path] = item.source
         scripts.update(collect_scripts(item.children, path + "."))
     return scripts
+
+
+def compare(label: str, found: dict[str, str], services: list[Item]) -> int:
+    expected = collect_scripts(services)
+    if found != expected:
+        missing = set(expected) ^ set(found)
+        changed = [k for k in expected if k in found and found[k] != expected[k]]
+        raise SystemExit(
+            f"Vérification {label} échouée. Différences : {sorted(missing)} {changed}"
+        )
+    return len(found)
 
 
 def verify(xml_text: str, services: list[Item]) -> int:
@@ -225,14 +383,7 @@ def verify(xml_text: str, services: list[Item]) -> int:
             walk(child, path + ".")
 
     walk(root, "")
-    expected = collect_scripts(services)
-    if found != expected:
-        missing = set(expected) ^ set(found)
-        changed = [k for k in expected if k in found and found[k] != expected[k]]
-        raise SystemExit(
-            f"Vérification du XML échouée. Différences : {sorted(missing)} {changed}"
-        )
-    return len(found)
+    return compare("du XML", found, services)
 
 
 def main() -> int:
@@ -242,30 +393,36 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="vérifie que le .rbxlx est à jour sans l'écrire",
-    )
-    parser.add_argument(
-        "-o", "--output", type=Path, default=OUTPUT, help="fichier de sortie"
+        help="vérifie que les fichiers sont à jour sans les écrire",
     )
     args = parser.parse_args()
 
     xml_text, services = build()
     count = verify(xml_text, services)
+    binary = build_binary(services)
+    compare("du rbxl", read_binary(binary), services)
+    outputs = [(OUTPUT, xml_text.encode("utf-8")), (OUTPUT_BINARY, binary)]
 
     if args.check:
-        current = (
-            args.output.read_text(encoding="utf-8") if args.output.exists() else ""
-        )
-        if current != xml_text:
-            print(f"{args.output.name} n'est pas à jour : lance python3 build_place.py")
+        stale = [
+            f.name
+            for f, content in outputs
+            if not f.exists() or f.read_bytes() != content
+        ]
+        if stale:
+            print(f"{', '.join(stale)} pas à jour : lance python3 build_place.py")
             return 1
-        print(f"{args.output.name} est à jour ({count} scripts).")
+        print(f"{OUTPUT.name} et {OUTPUT_BINARY.name} sont à jour ({count} scripts).")
         return 0
 
-    args.output.write_text(xml_text, encoding="utf-8")
+    for output, content in outputs:
+        output.write_bytes(content)
     for path in sorted(collect_scripts(services)):
         print(f"  {path}")
-    print(f"{args.output.name} écrit : {count} scripts, XML relu et vérifié.")
+    print(
+        f"{OUTPUT.name} et {OUTPUT_BINARY.name} écrits : {count} scripts, "
+        "relus et vérifiés."
+    )
     return 0
 
 

@@ -14,11 +14,12 @@ Permissions utiles (« Restrict by Experience » désactivé tant que le jeu n'e
                                           ses ID dans outils/experience.json
     python3 outils/publier.py --produit   crée le produit Robux et met son ID dans
                                           GameConfig.json (relance build_place.py)
-    python3 outils/publier.py             publie le .rbxlx sur ce jeu
+    python3 outils/publier.py             publie le .rbxl sur ce jeu
 
 Options : --univers et --lieu pour un jeu existant, --brouillon pour enregistrer une
-version sans la mettre en ligne. Avant de publier, le script vérifie que le .rbxlx est
-à jour (build_place.py --check).
+version sans la mettre en ligne. Avant de publier, le script vérifie que le place est
+à jour (build_place.py --check). Il envoie le .rbxl (binaire) : l'API refuse les
+places XML (.rbxlx) avec l'erreur « Place Content Corrupted ».
 
 La création de jeu par l'API est marquée « expérimentale » par Roblox : si elle est
 refusée, crée le jeu avec Studio et passe ses ID avec --univers et --lieu.
@@ -39,7 +40,8 @@ import uuid
 from pathlib import Path
 
 GAME = Path(__file__).resolve().parent.parent
-PLACE_FILE = GAME / "SimulateurMinage.rbxlx"
+PLACE_FILE = GAME / "SimulateurMinage.rbxl"
+PLACE_TYPE = "application/octet-stream"
 CONFIG_FILE = GAME / "src" / "shared" / "GameConfig.json"
 IDS_FILE = Path(__file__).resolve().parent / "experience.json"
 API = "https://apis.roblox.com"
@@ -173,7 +175,7 @@ def publier_v1(key: str, universe: int, place: int, content: bytes, live: bool):
         f"/universes/v1/{universe}/places/{place}/versions?versionType={version_type}",
         key,
         content,
-        "application/xml",
+        PLACE_TYPE,
     )
     return result.get("versionNumber", "?")
 
@@ -184,7 +186,7 @@ def publier_assets(key: str, place: int, content: bytes, live: bool):
     body, ctype = multipart(
         [
             ("request", json.dumps(request).encode(), None, None),
-            ("fileContent", content, PLACE_FILE.name, "application/xml"),
+            ("fileContent", content, PLACE_FILE.name, PLACE_TYPE),
         ]
     )
     operation = call("PATCH", f"/assets/v1/assets/{place}", key, body, ctype)

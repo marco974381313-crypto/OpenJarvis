@@ -2,6 +2,8 @@
 
 Un simulateur de minage complet, construit avec les skills Roblox de ce dépôt. Les joueurs cassent des rochers pour gagner des pièces. Ils achètent des pioches et des niveaux de **Force de frappe** (+25 % de dégâts par niveau, avec « Acheter max »). Ils font des rebirths pour multiplier leurs gains et **débloquer de nouvelles zones** : Améthyste après 1 rebirth, Rubis après 3, Météorite après 6. Ils peuvent aussi acheter 5 000 pièces pour 49 Robux.
 
+**Le jeu est publié sur Roblox** : https://www.roblox.com/games/92870417355613 (privé tant qu'il n'a pas été rendu public, voir « Mettre en ligne »).
+
 - **Sauvegarde** des pièces, des pioches débloquées, de la pioche équipée, des niveaux de Force de frappe et du nombre de rebirths. Elle utilise un verrou de session : un seul serveur écrit les données d'un joueur, et rien n'est jamais sauvegardé à partir de données mal chargées.
 - **Minage décidé par le serveur.** Le client n'envoie aucun dégât ni aucun gain. Le serveur vérifie le délai entre deux coups, la distance, la pioche équipée, le niveau de pioche demandé par le rocher et les rebirths demandés par la zone.
 - **Limite de fréquence** sur chaque remote (`RemoteGuard`). Le client envoie seulement des intentions (« acheter la pioche Fer »), et le serveur relit le prix et le solde.
@@ -28,29 +30,27 @@ Tant que le place n'est pas publié avec l'accès aux API activé, le jeu tourne
 rojo serve
 ```
 
-Connecte ensuite le plugin Rojo dans Studio. Pour générer le place, utilise `rojo build -o SimulateurMinage.rbxlx`, ou `python3 build_place.py` si Rojo n'est pas installé.
+Connecte ensuite le plugin Rojo dans Studio. Pour générer le place, utilise `rojo build -o SimulateurMinage.rbxl`, ou `python3 build_place.py` si Rojo n'est pas installé (il écrit `SimulateurMinage.rbxlx` et `SimulateurMinage.rbxl`).
 
 ## Mettre en ligne
 
-Deux façons de créer le jeu sur ton compte :
+**Déjà fait, sans ordinateur, avec `outils/publier.py` :** le jeu existe (univers `10784684470`, lieu `92870417355613`, dans `outils/experience.json`), il s'appelle « Simulateur de minage », le produit « +5 000 pièces » à 49 Robux est créé (son ID est dans `GameConfig.json`) et le place est publié.
 
-- **Sans ordinateur** : crée une clé API (voir « Publier sans Studio » plus bas), puis lance `outils/publier.py --creer`, `--produit` et enfin sans option. Le script crée le jeu, lui donne son nom, crée le produit Robux et publie le place. La création de jeu par l'API est marquée « expérimentale » par Roblox : si elle est refusée, il faut passer par Studio.
-- **Avec Studio**, sur ordinateur : suis l'étape 1 ci-dessous.
+Le reste se fait avec ton compte, depuis l'appli Roblox et le Creator Hub (create.roblox.com) dans un navigateur :
 
-Ensuite, les étapes 2 à 6 se font avec ton compte, en partie depuis le Creator Hub dans un navigateur.
+1. **Teste en ligne, encore en privé.** Ouvre le lien du jeu dans l'appli Roblox. Le bandeau rouge « Mode test » ne doit pas apparaître, car en ligne la sauvegarde fonctionne toujours. Joue, quitte, puis reviens : tes pièces doivent être là.
+2. **Remplis le questionnaire de maturité** (Creator Hub, page de l'expérience, partie « Maturity & Compliance »). Ce jeu ne contient ni violence, ni sang, ni contenu effrayant, ni jeu d'argent.
+3. **Rends le jeu public** : Creator Hub, page de l'expérience, **Publish settings > Manage Audience** (ou, dans Studio, **Game Settings > Permissions > Public**). Roblox demande alors certaines étapes selon le public visé : par exemple la vérification de l'âge du compte, et pour un public de tous âges la vérification d'identité, la double authentification et Premium ou des frais. Il les indique à ce moment-là.
+4. **Ajoute une icône et des miniatures** dans le Creator Hub. C'est ce que les joueurs voient avant de cliquer : sans elles, très peu de joueurs entrent.
+5. **Clé API** : maintenant que le jeu existe, tu peux limiter la clé à cette expérience (**Restrict by Experience**) ou la supprimer, et en recréer une le jour d'une mise à jour.
 
-1. **Publie.** Ouvre `SimulateurMinage.rbxlx` dans Studio, puis **File > Publish to Roblox** (Fichier > Publier sur Roblox). Choisis de créer une nouvelle expérience, puis donne-lui un nom et une description.
-2. **Teste en ligne, encore en privé.** Lance une partie depuis la page de l'expérience. Le bandeau rouge « Mode test » ne doit plus apparaître, car en ligne la sauvegarde fonctionne toujours. Joue, quitte, puis reviens : tes pièces doivent être là.
-3. **Remplis le questionnaire de maturité** dans le Creator Hub (create.roblox.com, page de ton expérience, partie « Maturity & Compliance »). Ce jeu ne contient ni violence, ni sang, ni contenu effrayant, ni jeu d'argent.
-4. **Rends le jeu public** dans Studio : **Game Settings > Permissions**, puis **Public**. Si Roblox demande une autre étape pour ton compte, il l'indique à ce moment-là.
-5. **Ajoute une icône et des miniatures** dans le Creator Hub. C'est ce que les joueurs voient avant de cliquer : sans elles, très peu de joueurs entrent.
-6. **Produit Robux (facultatif).** Tant que son ID vaut `0`, le bouton « +5 000 pièces » est caché. Pour l'activer, crée un produit développeur à 49 Robux dans le Creator Hub (ton expérience > **Monetization > Developer Products**) et copie son ID. Mets ensuite cet ID à la place du `0` : dans `src/shared/GameConfig.json` (`products[1].id`) puis `python3 build_place.py`, ou directement dans le ModuleScript `ReplicatedStorage > Shared > GameConfig` dans Studio. Republie, puis teste un achat dans Studio : les achats de test sont gratuits et exécutent le vrai `ProcessReceipt`.
+Pour un nouveau jeu avec Studio, sur ordinateur : ouvre `SimulateurMinage.rbxlx`, puis **File > Publish to Roblox**, crée une nouvelle expérience, et crée le produit dans **Monetization > Developer Products** (son ID va dans `products[1].id` de `GameConfig.json`, puis `python3 build_place.py`). Tant que cet ID vaut `0`, le bouton « +5 000 pièces » est caché.
 
 Pour tester la sauvegarde dans Studio, active **Game Settings > Security > Enable Studio Access to API Services**. Dans Studio, les données vont dans le magasin `Minage_dev`, et en ligne dans `Minage_v1` : tes tests ne touchent jamais aux données des joueurs.
 
 ### Mettre à jour le jeu
 
-Les fichiers de `src/` sont la référence : un changement fait seulement dans Studio disparaît à la prochaine génération du `.rbxlx`. Après un changement, lance `python3 build_place.py`, puis publie de l'une de ces deux façons :
+Les fichiers de `src/` sont la référence : un changement fait seulement dans Studio disparaît à la prochaine génération du place. Après un changement, lance `python3 build_place.py`, puis publie de l'une de ces deux façons :
 
 - **Avec Studio** : ouvre le nouveau `.rbxlx`, puis **File > Publish to Roblox**, et choisis l'expérience existante.
 - **Sans Studio** : `ROBLOX_API_KEY=ta_cle python3 outils/publier.py` (voir ci-dessous).
@@ -66,7 +66,7 @@ Les fichiers de `src/` sont la référence : un changement fait seulement dans S
 | `universe.place` | write | donner son nom au jeu (facultatif) |
 | `developer-product` | write | créer le produit Robux (facultatif) |
 
-Laisse « Restrict IP addresses » désactivé, et choisis une date d'expiration. La clé ne s'affiche qu'une fois.
+Laisse « Restrict IP addresses » désactivé, et choisis une date d'expiration. La clé ne s'affiche qu'une fois : si tu la perds, utilise **Régénérer la clé** sur sa page. Ne la colle jamais dans une conversation. Dans un environnement cloud de Claude Code, range-la dans les **Secrets réseau** de l'environnement (site `apis.roblox.com`, en-tête `x-api-key`, sans préfixe) : le script est alors lancé avec `ROBLOX_API_KEY=dummy` et la vraie clé est ajoutée au passage.
 
 ```
 export ROBLOX_API_KEY=ta_cle
@@ -76,7 +76,7 @@ python3 build_place.py
 python3 outils/publier.py              # publie (à refaire après chaque changement)
 ```
 
-Pour un jeu créé avec Studio, passe ses ID : `--univers 1234567 --lieu 7654321` (page de l'expérience dans le Creator Hub). Le script essaie l'ancienne méthode de publication de Roblox, puis la nouvelle (envoi asynchrone suivi jusqu'au bout) si la clé n'a pas l'accès à l'ancienne.
+Pour un jeu créé avec Studio, passe ses ID : `--univers 1234567 --lieu 7654321` (page de l'expérience dans le Creator Hub). Le script essaie l'ancienne méthode de publication de Roblox, puis la nouvelle (envoi asynchrone suivi jusqu'au bout) si la clé n'a pas l'accès à l'ancienne. Il envoie `SimulateurMinage.rbxl`, le place **binaire** : l'API refuse les places XML (`.rbxlx`), même vides, avec « Place Content Corrupted » (ou une erreur 500 avec l'ancienne méthode).
 
 Avec `--brouillon`, la version est enregistrée sans être mise en ligne. Les serveurs déjà ouverts gardent l'ancienne version, et les nouveaux prennent la nouvelle. Pour l'appliquer tout de suite, redémarre les serveurs depuis le Creator Hub.
 
@@ -125,7 +125,7 @@ Tous les chiffres sont dans `src/shared/GameConfig.json`.
 
 Chaque coup rapporte `puissance de la pioche × (1 + bonus de Force) × coinsPerDamage × multiplicateur de rebirth`. Le coup qui casse un rocher rapporte lui aussi ses dégâts complets : sinon la Force ne servirait plus à rien dès qu'un coup suffit à casser un rocher. Les PV d'un rocher ne fixent donc que le nombre de coups nécessaires.
 
-Après un changement, relance `python3 outils/rythme.py` pour voir l'effet sur le rythme, puis `python3 build_place.py` pour régénérer le `.rbxlx`. `python3 build_place.py --check` vérifie que le `.rbxlx` est à jour.
+Après un changement, relance `python3 outils/rythme.py` pour voir l'effet sur le rythme, puis `python3 build_place.py` pour régénérer le place. `python3 build_place.py --check` vérifie que le `.rbxlx` et le `.rbxl` sont à jour.
 
 ## Rythme (simulé)
 
@@ -189,10 +189,10 @@ Le produit à 49 Robux donne 5 000 pièces fixes, comme demandé. C'est beaucoup
 
 Ce jeu a été écrit sans Roblox Studio.
 
-- Les 17 scripts passent l'analyseur syntaxique Luau (`full_moon`, celui qu'utilise StyLua). Le `.rbxlx` est relu par `build_place.py` pour vérifier que chaque script en ressort identique.
+- Les 17 scripts passent l'analyseur syntaxique Luau (`full_moon`, celui qu'utilise StyLua). Le `.rbxlx` et le `.rbxl` sont relus par `build_place.py` pour vérifier que chaque script en ressort identique.
 - La formule « Acheter max » (`Rules.maxAffordable`) a été recopiée en Python et comparée à un achat niveau par niveau sur 20 000 cas aléatoires : même nombre de niveaux à chaque fois, sans jamais dépenser plus que le solde.
 - Le code n'est passé ni par le vérificateur de types Luau, ni par Studio, ni par une vraie partie. Des erreurs d'exécution restent possibles : ouvre l'Output dès le premier Play.
 - Deux réglages visuels pourront demander une retouche : l'orientation de la pioche dans la main (`tool.Grip` dans `Pickaxes`) et la taille de l'interface sur certains écrans (vérifie dans le Device Emulator).
 - Le rythme vient d'un joueur simulé, et non de mesures.
 - Les barrières ouvertes côté client reposent sur le fait que chaque joueur simule son propre personnage. C'est le fonctionnement normal de Roblox, mais cela n'a pas été essayé ici : vérifie l'étape 9 des tests.
-- `outils/publier.py` suit la spécification OpenAPI officielle de Roblox (dépôt `Roblox/creator-docs`). Chaque étape (création du jeu, nom, produit, publication par les deux méthodes) a été testée contre un faux serveur local, mais pas contre l'API de Roblox, faute de clé.
+- `outils/publier.py` a servi pour de vrai le 11/12/2026 : création du jeu, nom, produit Robux et publication sont passés par l'API de Roblox. Roblox a accepté le `.rbxl`, ce qui montre qu'il le lit, mais personne n'a encore joué à la version publiée.

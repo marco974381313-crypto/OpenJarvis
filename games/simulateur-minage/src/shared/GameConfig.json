@@ -24,6 +24,6 @@
   "rebirth": { "baseCost": 400000, "costGrowth": 3.5, "multiplierGrowth": 2.75 },
   "map": { "firstZoneZ": 50, "zoneSpacing": 56, "zoneWidth": 64, "zoneDepth": 44, "rocksPerZone": 12 },
   "products": [
-    { "id": 0, "coins": 5000, "robux": 49, "label": "+5 000 pièces" }
+    { "id": 3743127165, "coins": 5000, "robux": 49, "label": "+5 000 pièces" }
   ]
 }

@@ -118,15 +118,62 @@ hint.TextStrokeTransparency = 0.5
 hint.Text = "Maj : turbo   ·   E : roue arrière   ·   Espace : descendre"
 hint.Parent = controls
 
+-- À la manette : les boutons de la manette (images de la plateforme) avec leur action.
+local padHint = Instance.new("Frame")
+padHint.AnchorPoint = Vector2.new(0.5, 1)
+padHint.Position = UDim2.new(0.5, 0, 1, -118)
+padHint.Size = UDim2.fromOffset(820, 30)
+padHint.BackgroundTransparency = 1
+padHint.Visible = false
+padHint.Parent = controls
+local padLayout = Instance.new("UIListLayout")
+padLayout.FillDirection = Enum.FillDirection.Horizontal
+padLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+padLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+padLayout.SortOrder = Enum.SortOrder.LayoutOrder
+padLayout.Padding = UDim.new(0, 6)
+padLayout.Parent = padHint
+for index, entry in {
+	{ Enum.KeyCode.ButtonR2, "accélérer" },
+	{ Enum.KeyCode.ButtonL2, "freiner" },
+	{ Enum.KeyCode.ButtonX, "turbo" },
+	{ Enum.KeyCode.ButtonY, "roue arrière" },
+	{ Enum.KeyCode.ButtonA, "descendre" },
+} do
+	local ok, image = pcall(function()
+		return UserInputService:GetImageForKeyCode(entry[1])
+	end)
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.fromOffset(28, 28)
+	icon.BackgroundTransparency = 1
+	icon.Image = if ok and type(image) == "string" then image else ""
+	icon.LayoutOrder = index * 2
+	icon.Parent = padHint
+	local label = Instance.new("TextLabel")
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.fromOffset(0, 28)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 18
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.5
+	label.Text = entry[2] .. "   "
+	label.LayoutOrder = index * 2 + 1
+	label.Parent = padHint
+end
+
 local function refreshControls()
-	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local gamepad = string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+	local touch = not gamepad and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	for _, child in controls:GetChildren() do
 		if child:IsA("TextButton") then
 			child.Visible = touch
 		end
 	end
-	hint.Visible = not touch
+	hint.Visible = not touch and not gamepad
+	padHint.Visible = gamepad
 end
+UserInputService.LastInputTypeChanged:Connect(refreshControls)
 
 -- Touches ------------------------------------------------------------------------------------------
 

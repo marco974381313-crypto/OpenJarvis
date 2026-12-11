@@ -4187,15 +4187,62 @@ hint.TextStrokeTransparency = 0.5
 hint.Text = "Maj : turbo   ·   E : roue arrière   ·   Espace : descendre"
 hint.Parent = controls
 
+-- À la manette : les boutons de la manette (images de la plateforme) avec leur action.
+local padHint = Instance.new("Frame")
+padHint.AnchorPoint = Vector2.new(0.5, 1)
+padHint.Position = UDim2.new(0.5, 0, 1, -118)
+padHint.Size = UDim2.fromOffset(820, 30)
+padHint.BackgroundTransparency = 1
+padHint.Visible = false
+padHint.Parent = controls
+local padLayout = Instance.new("UIListLayout")
+padLayout.FillDirection = Enum.FillDirection.Horizontal
+padLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+padLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+padLayout.SortOrder = Enum.SortOrder.LayoutOrder
+padLayout.Padding = UDim.new(0, 6)
+padLayout.Parent = padHint
+for index, entry in {
+	{ Enum.KeyCode.ButtonR2, "accélérer" },
+	{ Enum.KeyCode.ButtonL2, "freiner" },
+	{ Enum.KeyCode.ButtonX, "turbo" },
+	{ Enum.KeyCode.ButtonY, "roue arrière" },
+	{ Enum.KeyCode.ButtonA, "descendre" },
+} do
+	local ok, image = pcall(function()
+		return UserInputService:GetImageForKeyCode(entry[1])
+	end)
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.fromOffset(28, 28)
+	icon.BackgroundTransparency = 1
+	icon.Image = if ok and type(image) == "string" then image else ""
+	icon.LayoutOrder = index * 2
+	icon.Parent = padHint
+	local label = Instance.new("TextLabel")
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.fromOffset(0, 28)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 18
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.5
+	label.Text = entry[2] .. "   "
+	label.LayoutOrder = index * 2 + 1
+	label.Parent = padHint
+end
+
 local function refreshControls()
-	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local gamepad = string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+	local touch = not gamepad and UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	for _, child in controls:GetChildren() do
 		if child:IsA("TextButton") then
 			child.Visible = touch
 		end
 	end
-	hint.Visible = not touch
+	hint.Visible = not touch and not gamepad
+	padHint.Visible = gamepad
 end
+UserInputService.LastInputTypeChanged:Connect(refreshControls)
 
 -- Touches ------------------------------------------------------------------------------------------
 
@@ -4443,11 +4490,16 @@ RunService.PreSimulation:Connect(step)
 -- objectif avec chrono, compteur de vitesse et turbo, mini-carte, garage (motos, couleurs, euros en
 -- Robux), panneau des missions et messages. Le client affiche les attributs que le serveur pose sur le
 -- Player et n'envoie que des intentions (« acheter la Trail ») que le serveur vérifie.
+-- À la manette (console) : croix directionnelle pour Moto / Garage / Missions / carte, A pour valider
+-- dans les panneaux, B pour les fermer.
+local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
@@ -4931,11 +4983,12 @@ local arrow = text({
 	Parent = map,
 })
 local mapBig = false
-map.Activated:Connect(function()
+local function toggleMap()
 	mapBig = not mapBig
 	local size = if mapBig then MAP_BIG else MAP_SMALL
 	mapHolder.Size = UDim2.fromOffset(size, size)
-end)
+end
+map.Activated:Connect(toggleMap)
 
 -- Panneaux (garage, missions) ---------------------------------------------------------------------------
 
@@ -4949,6 +5002,11 @@ local function modal(title: string): (Frame, ScrollingFrame)
 		BackgroundTransparency = 0.05,
 		Visible = false,
 		ZIndex = 10,
+		SelectionGroup = true,
+		SelectionBehaviorUp = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorDown = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
+		SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 		Parent = gui,
 	})
 	scaled(frame)
@@ -4962,6 +5020,7 @@ local function modal(title: string): (Frame, ScrollingFrame)
 		Parent = frame,
 	})
 	local close = button({
+		Name = "Fermer",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -12, 0, 10),
 		Size = UDim2.fromOffset(44, 40),
@@ -4979,6 +5038,7 @@ local function modal(title: string): (Frame, ScrollingFrame)
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 8,
+		Selectable = false,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		ZIndex = 11,
@@ -5194,6 +5254,31 @@ local function missionCard(order: number, height: number): Frame
 	}, { cornerPx(10) })
 end
 
+local activeCard = missionCard(0, 64)
+activeCard.Visible = false
+local activeText = text({
+	Position = UDim2.fromOffset(14, 12),
+	Size = UDim2.fromOffset(440, 40),
+	Font = TITLE_FONT,
+	Text = "Mission en cours",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 12,
+	Parent = activeCard,
+})
+local activeStop = button({
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -12, 0.5, 0),
+	Size = UDim2.fromOffset(150, 46),
+	BackgroundColor3 = COLORS.red,
+	Text = "Arrêter",
+	ZIndex = 12,
+	Parent = activeCard,
+})
+activeStop.Activated:Connect(function()
+	cancelMission:FireServer()
+	missionsPanel.Visible = false
+end)
+
 local deliveryCard = missionCard(1, 96)
 text({
 	Position = UDim2.fromOffset(14, 10),
@@ -5310,6 +5395,9 @@ text({
 })
 
 local function refreshMissions()
+	local kind = player:GetAttribute("MissionKind")
+	activeCard.Visible = kind == "delivery" or kind == "race"
+	activeText.Text = if kind == "race" then "Course en cours" else "Livraison en cours"
 	for _, card in raceCards do
 		local best = player:GetAttribute(`Record_{card.race.id}`)
 		local medal = player:GetAttribute(`Medal_{card.race.id}`)
@@ -5392,6 +5480,161 @@ end)
 purchaseGranted.OnClientEvent:Connect(function()
 	toast("Merci pour ton achat !", "success")
 end)
+
+-- Manette ------------------------------------------------------------------------------------------------------
+-- Hors des panneaux, la croix directionnelle sert de raccourci ; dans un panneau, la sélection de Roblox
+-- prend la main (stick ou croix pour choisir, A pour valider) et B ferme le panneau.
+
+local function usingGamepad(): boolean
+	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+end
+
+local badges: { ImageLabel } = {}
+local function badge(target: GuiObject, keyCode: Enum.KeyCode, position: UDim2, z: number)
+	local ok, image = pcall(function()
+		return UserInputService:GetImageForKeyCode(keyCode)
+	end)
+	if not ok or type(image) ~= "string" or image == "" then
+		return
+	end
+	table.insert(badges, create("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = position,
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundTransparency = 1,
+		Image = image,
+		ZIndex = z,
+		Visible = false,
+		Parent = target,
+	}))
+end
+local topRight = UDim2.new(1, 0, 0, 0)
+badge(bikeButton, Enum.KeyCode.DPadUp, topRight, 3)
+badge(garageButton, Enum.KeyCode.DPadLeft, topRight, 3)
+badge(missionsButton, Enum.KeyCode.DPadRight, topRight, 3)
+badge(mapHolder, Enum.KeyCode.DPadDown, UDim2.fromOffset(0, 0), 8)
+for _, frame in panels do
+	local close = frame:FindFirstChild("Fermer")
+	if close then
+		badge(close, Enum.KeyCode.ButtonB, UDim2.new(0, 0, 1, 0), 13)
+	end
+end
+
+local function refreshBadges()
+	local show = usingGamepad()
+	for _, image in badges do
+		image.Visible = show
+	end
+end
+
+local function onShortcut(_, state: Enum.UserInputState, input: InputObject)
+	if state ~= Enum.UserInputState.Begin then
+		return Enum.ContextActionResult.Pass
+	end
+	local key = input.KeyCode
+	if key == Enum.KeyCode.DPadUp then
+		requestBike:FireServer()
+	elseif key == Enum.KeyCode.DPadLeft then
+		refreshGarage()
+		toggle(garagePanel)
+	elseif key == Enum.KeyCode.DPadRight then
+		refreshMissions()
+		toggle(missionsPanel)
+	elseif key == Enum.KeyCode.DPadDown then
+		toggleMap()
+	end
+	return Enum.ContextActionResult.Sink
+end
+
+local function onClose(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		for _, frame in panels do
+			frame.Visible = false
+		end
+	end
+	return Enum.ContextActionResult.Sink
+end
+
+local function visibleChain(object: Instance, root: Instance): boolean
+	local current: Instance? = object
+	while current and current ~= root do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
+		end
+		current = current.Parent
+	end
+	return true
+end
+
+-- Le bouton le plus haut du panneau (puis le plus à gauche), sans compter la croix de fermeture.
+local function firstButton(root: Instance): GuiObject?
+	local best: GuiObject? = nil
+	for _, object in root:GetDescendants() do
+		if object:IsA("GuiButton") and object.Name ~= "Fermer" and object.Selectable and visibleChain(object, root) then
+			local pos = object.AbsolutePosition
+			if not best then
+				best = object
+			else
+				local bestPos = best.AbsolutePosition
+				if pos.Y < bestPos.Y - 2 or (math.abs(pos.Y - bestPos.Y) <= 2 and pos.X < bestPos.X) then
+					best = object
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function onPanelsChanged()
+	local open: Frame? = nil
+	for _, frame in panels do
+		if frame.Visible then
+			open = frame
+		end
+	end
+	if open then
+		ContextActionService:UnbindAction("HudRaccourcis")
+		ContextActionService:BindActionAtPriority("HudFermer", onClose, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonB)
+		if usingGamepad() then
+			local list = open:FindFirstChildOfClass("ScrollingFrame")
+			if list then
+				list.CanvasPosition = Vector2.zero
+			end
+			task.defer(function()
+				if open.Visible then
+					GuiService.SelectedObject = firstButton(open)
+				end
+			end)
+		end
+	else
+		ContextActionService:UnbindAction("HudFermer")
+		ContextActionService:BindActionAtPriority(
+			"HudRaccourcis",
+			onShortcut,
+			false,
+			Enum.ContextActionPriority.High.Value,
+			Enum.KeyCode.DPadUp,
+			Enum.KeyCode.DPadLeft,
+			Enum.KeyCode.DPadRight,
+			Enum.KeyCode.DPadDown
+		)
+		local selected = GuiService.SelectedObject
+		if selected then
+			for _, frame in panels do
+				if selected:IsDescendantOf(frame) then
+					GuiService.SelectedObject = nil
+				end
+			end
+		end
+	end
+end
+
+for _, frame in panels do
+	frame:GetPropertyChangedSignal("Visible"):Connect(onPanelsChanged)
+end
+UserInputService.LastInputTypeChanged:Connect(refreshBadges)
+onPanelsChanged()
+refreshBadges()
 
 -- Bandeau quand rien n'est sauvegardé (Studio sans accès aux API).
 local notSaved = text({

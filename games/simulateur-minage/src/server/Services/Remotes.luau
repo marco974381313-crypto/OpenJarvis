@@ -25,6 +25,7 @@ local Remotes = {}
 Remotes.RequestPurchase = event("RequestPurchase") -- (pickaxeId) acheter une pioche
 Remotes.RequestEquip = event("RequestEquip") -- (pickaxeId) équiper une pioche possédée
 Remotes.RequestRebirth = event("RequestRebirth") -- () faire un rebirth
+Remotes.RequestUpgrade = event("RequestUpgrade") -- (upgradeId, "one" | "max") acheter des niveaux
 
 -- Serveur vers client : uniquement de l'affichage.
 Remotes.PurchaseGranted = event("PurchaseGranted") -- (productId) achat Robux accordé ET sauvegardé

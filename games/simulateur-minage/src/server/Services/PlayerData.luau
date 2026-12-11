@@ -41,6 +41,7 @@ local DEFAULT_DATA = {
 	rebirths = 0,
 	owned = { [FIRST_PICKAXE] = true },
 	equipped = FIRST_PICKAXE,
+	upgrades = {}, -- niveau de chaque amélioration (Force de frappe...), remis à zéro au rebirth
 	purchaseIds = {}, -- reçus de produits développeur déjà accordés
 }
 

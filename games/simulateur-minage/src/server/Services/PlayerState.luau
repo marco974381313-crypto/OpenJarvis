@@ -53,6 +53,9 @@ function PlayerState.progress(player: Player, data)
 	player:SetAttribute("Rebirths", data.rebirths)
 	player:SetAttribute("Equipped", data.equipped)
 	player:SetAttribute("Owned", table.concat(owned, ",")) -- un attribut ne peut pas contenir de table
+	for _, upgrade in Config.upgrades or {} do
+		player:SetAttribute(`Upgrade_{upgrade.id}`, data.upgrades[upgrade.id] or 0)
+	end
 	local value = stat(player, REBIRTHS_STAT)
 	if value and value:IsA("IntValue") then
 		value.Value = data.rebirths

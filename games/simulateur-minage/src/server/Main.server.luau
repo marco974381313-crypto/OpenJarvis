@@ -37,6 +37,17 @@ local function sanitize(data)
 	if type(data.equipped) ~= "string" or not data.owned[data.equipped] then
 		data.equipped = Rules.firstPickaxe().id
 	end
+	if type(data.upgrades) ~= "table" then
+		data.upgrades = {}
+	end
+	for id, level in data.upgrades do
+		local upgrade = Rules.upgrade(id)
+		if not upgrade or type(level) ~= "number" or level ~= level or level < 0 then
+			data.upgrades[id] = nil -- amélioration retirée du jeu, ou valeur abîmée
+		else
+			data.upgrades[id] = if upgrade.maxLevel then math.min(math.floor(level), upgrade.maxLevel) else math.floor(level)
+		end
+	end
 	if type(data.purchaseIds) ~= "table" then
 		data.purchaseIds = {}
 	end

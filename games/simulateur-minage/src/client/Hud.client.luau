@@ -21,6 +21,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestPurchase = Remotes:WaitForChild("RequestPurchase") :: RemoteEvent
 local requestEquip = Remotes:WaitForChild("RequestEquip") :: RemoteEvent
 local requestRebirth = Remotes:WaitForChild("RequestRebirth") :: RemoteEvent
+local requestUpgrade = Remotes:WaitForChild("RequestUpgrade") :: RemoteEvent
 local purchaseGranted = Remotes:WaitForChild("PurchaseGranted") :: RemoteEvent
 local notifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
 local minedRemote = Remotes:WaitForChild("Mined") :: RemoteEvent
@@ -141,6 +142,15 @@ local function ownedSet(): { [string]: boolean }
 	return set
 end
 
+local function upgradeLevels(): { [string]: number }
+	local levels = {}
+	for _, upgrade in Config.upgrades or {} do
+		local level = player:GetAttribute(`Upgrade_{upgrade.id}`)
+		levels[upgrade.id] = if type(level) == "number" then level else 0
+	end
+	return levels
+end
+
 -- Écran ------------------------------------------------------------------------------------------
 
 local screen = create("ScreenGui", {
@@ -204,31 +214,48 @@ local menu = create("Frame", {
 	Name = "Menu",
 	AnchorPoint = Vector2.new(0, 0.5),
 	Position = UDim2.fromScale(0.012, 0.5),
-	Size = UDim2.fromScale(0.14, 0.36),
+	Size = UDim2.fromScale(0.14, 0.46),
 	BackgroundTransparency = 1,
 }, {
 	create("UIListLayout", {
-		Padding = UDim.new(0.04, 0),
+		Padding = UDim.new(0.03, 0),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 	}),
-	create("UISizeConstraint", { MinSize = Vector2.new(110, 120), MaxSize = Vector2.new(220, 250) }),
+	create("UISizeConstraint", { MinSize = Vector2.new(110, 150), MaxSize = Vector2.new(220, 320) }),
 })
 menu.Parent = screen
 
 local shopButton = button({
 	Name = "Shop",
 	LayoutOrder = 1,
-	Size = UDim2.fromScale(1, 0.29),
+	Size = UDim2.fromScale(1, 0.22),
 	BackgroundColor3 = COLORS.orange,
-	Text = "Pioches",
+	Text = "Boutique",
 }, 30)
 shopButton.Parent = menu
 
+-- « Acheter max » de la première amélioration en un clic, sans ouvrir la boutique.
+local mainUpgrade = Config.upgrades and Config.upgrades[1]
+local forceButton = nil
+if mainUpgrade then
+	forceButton = button({
+		Name = "UpgradeMax",
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(1, 0.22),
+		BackgroundColor3 = COLORS.blue,
+		Text = mainUpgrade.id,
+	}, 30)
+	forceButton.Parent = menu
+	forceButton.Activated:Connect(function()
+		requestUpgrade:FireServer(mainUpgrade.id, "max")
+	end)
+end
+
 local rebirthButton = button({
 	Name = "Rebirth",
-	LayoutOrder = 2,
-	Size = UDim2.fromScale(1, 0.29),
+	LayoutOrder = 3,
+	Size = UDim2.fromScale(1, 0.22),
 	BackgroundColor3 = COLORS.purple,
 	Text = "Rebirth",
 }, 30)
@@ -238,8 +265,8 @@ local product = Config.products[1]
 if product then
 	local robuxButton = button({
 		Name = "BuyCoins",
-		LayoutOrder = 3,
-		Size = UDim2.fromScale(1, 0.29),
+		LayoutOrder = 4,
+		Size = UDim2.fromScale(1, 0.22),
 		BackgroundColor3 = COLORS.green,
 		Text = `{product.label}\n{product.robux} R$`,
 	}, 24)
@@ -326,16 +353,16 @@ local function makePanel(name: string, title: string, aspect: number)
 	return frame, content
 end
 
--- Boutique de pioches : une ligne par pioche, dans l'ordre de GameConfig.
-local shopPanel, shopContent = makePanel("ShopPanel", "Pioches", 1.35)
-create("UIListLayout", { Padding = UDim.new(0.03, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
+-- Boutique : une ligne par pioche, puis une par amélioration, dans l'ordre de GameConfig.
+local shopPanel, shopContent = makePanel("ShopPanel", "Boutique", 1.35)
+create("UIListLayout", { Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
 
 local rowButtons: { [string]: TextButton } = {}
 for index, pickaxe in Config.pickaxes do
 	local row = create("Frame", {
 		Name = pickaxe.id,
 		LayoutOrder = index,
-		Size = UDim2.fromScale(1, 0.22),
+		Size = UDim2.fromScale(1, 0.175),
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local swatch = create("Frame", {
@@ -379,6 +406,68 @@ for index, pickaxe in Config.pickaxes do
 	if index == 1 then
 		firstButtons[shopPanel] = action
 	end
+	row.Parent = shopContent
+end
+
+type UpgradeRow = { name: TextLabel, info: TextLabel, plusOne: TextButton, max: TextButton }
+local upgradeRows: { [string]: UpgradeRow } = {}
+for index, upgrade in Config.upgrades or {} do
+	local row = create("Frame", {
+		Name = upgrade.id,
+		LayoutOrder = #Config.pickaxes + index,
+		Size = UDim2.fromScale(1, 0.175),
+		BackgroundColor3 = COLORS.panelLight,
+	}, { corner(0.2) })
+	local icon = text({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.02, 0.5),
+		Size = UDim2.fromScale(0.12, 0.7),
+		BackgroundColor3 = COLORS.blue,
+		BackgroundTransparency = 0,
+		Font = TITLE_FONT,
+		Text = "+",
+	}, 28)
+	corner(0.3).Parent = icon
+	create("UIAspectRatioConstraint", { AspectRatio = 1 }).Parent = icon
+	icon.Parent = row
+	local nameLabel = text({
+		Position = UDim2.fromScale(0.16, 0.08),
+		Size = UDim2.fromScale(0.4, 0.5),
+		Text = upgrade.name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 26)
+	nameLabel.Parent = row
+	local infoLabel = text({
+		Position = UDim2.fromScale(0.16, 0.56),
+		Size = UDim2.fromScale(0.4, 0.36),
+		Font = Enum.Font.GothamMedium,
+		Text = "",
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 18)
+	infoLabel.Parent = row
+	local plusOne = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.77, 0.5),
+		Size = UDim2.fromScale(0.2, 0.72),
+		Text = "",
+	}, 20)
+	plusOne.Parent = row
+	local maxButton = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.98, 0.5),
+		Size = UDim2.fromScale(0.2, 0.72),
+		Text = "",
+	}, 20)
+	maxButton.Parent = row
+	-- Le client n'envoie que l'intention : le serveur recalcule le nombre de niveaux et le prix.
+	plusOne.Activated:Connect(function()
+		requestUpgrade:FireServer(upgrade.id, "one")
+	end)
+	maxButton.Activated:Connect(function()
+		requestUpgrade:FireServer(upgrade.id, "max")
+	end)
+	upgradeRows[upgrade.id] = { name = nameLabel, info = infoLabel, plusOne = plusOne, max = maxButton }
 	row.Parent = shopContent
 end
 
@@ -526,10 +615,43 @@ local function render()
 		end
 	end
 
+	local levels = upgradeLevels()
+	local damageNow = Format.multiplier(Rules.damageMultiplier(levels))
+	for _, upgrade in Config.upgrades or {} do
+		local row = upgradeRows[upgrade.id]
+		local level = levels[upgrade.id]
+		row.name.Text = `{upgrade.name} · niv. {level}`
+		if upgrade.maxLevel and level >= upgrade.maxLevel then
+			row.info.Text = `Dégâts ×{damageNow}`
+			row.plusOne.Text = "Niveau max"
+			row.plusOne.BackgroundColor3 = COLORS.grey
+			row.max.Text = "-"
+			row.max.BackgroundColor3 = COLORS.grey
+			continue
+		end
+		local nextLevels = table.clone(levels)
+		nextLevels[upgrade.id] = level + 1
+		row.info.Text = `Dégâts ×{damageNow}, puis ×{Format.multiplier(Rules.damageMultiplier(nextLevels))}`
+		local nextCost = Rules.upgradeCost(upgrade, level, 1)
+		local count, total = Rules.maxAffordable(upgrade, level, coins)
+		row.plusOne.Text = `+1 : {Format.abbreviate(nextCost)}`
+		row.plusOne.BackgroundColor3 = if coins >= nextCost then COLORS.green else COLORS.grey
+		row.max.Text = if count > 0 then `Max ×{count} : {Format.abbreviate(total)}` else "Max"
+		row.max.BackgroundColor3 = if count > 0 then COLORS.green else COLORS.grey
+	end
+	if forceButton and mainUpgrade then
+		local level = levels[mainUpgrade.id]
+		local count = Rules.maxAffordable(mainUpgrade, level, coins)
+		forceButton.Text = if count > 0
+			then `{mainUpgrade.id} +{count}`
+			else `{mainUpgrade.id} : {Format.abbreviate(Rules.upgradeCost(mainUpgrade, level, 1))}`
+		forceButton.BackgroundColor3 = if count > 0 then COLORS.blue else COLORS.grey
+	end
+
 	local nextMultiplier = Format.multiplier(Rules.multiplier(rebirths + 1))
 	rebirthInfo.Text = `Rebirth n°{rebirths + 1}\nPrix : {Format.abbreviate(cost)} pièces\n`
 		.. `Gains : ×{nextMultiplier} au lieu de ×{Format.multiplier(multiplier)}\n`
-		.. "Tes pièces et tes pioches repartent de zéro."
+		.. "Tes pièces, tes pioches et tes améliorations repartent de zéro."
 	if ready then
 		rebirthConfirm.Text = "Faire un rebirth"
 		rebirthConfirm.BackgroundColor3 = COLORS.purple
@@ -543,7 +665,11 @@ local function renderBanner()
 	banner.Visible = player:GetAttribute("DataNotSaved") == true
 end
 
-for _, attribute in { "Coins", "Rebirths", "Equipped", "Owned" } do
+local watched = { "Coins", "Rebirths", "Equipped", "Owned" }
+for _, upgrade in Config.upgrades or {} do
+	table.insert(watched, `Upgrade_{upgrade.id}`)
+end
+for _, attribute in watched do
 	player:GetAttributeChangedSignal(attribute):Connect(render)
 end
 player:GetAttributeChangedSignal("DataNotSaved"):Connect(renderBanner)

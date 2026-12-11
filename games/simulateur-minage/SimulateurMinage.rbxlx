@@ -110,7 +110,7 @@ return {
 		{
 			id = "Pierre",
 			name = "Pierre",
-			hp = 10,
+			hp = 12,
 			coinsPerDamage = 1,
 			minPickaxe = "Bois",
 			color = {
@@ -128,7 +128,7 @@ return {
 		{
 			id = "Charbon",
 			name = "Charbon",
-			hp = 30,
+			hp = 40,
 			coinsPerDamage = 2,
 			minPickaxe = "Pierre",
 			color = {
@@ -146,7 +146,7 @@ return {
 		{
 			id = "Fer",
 			name = "Minerai de fer",
-			hp = 80,
+			hp = 200,
 			coinsPerDamage = 4,
 			minPickaxe = "Fer",
 			color = {
@@ -164,7 +164,7 @@ return {
 		{
 			id = "Diamant",
 			name = "Diamant",
-			hp = 200,
+			hp = 2500,
 			coinsPerDamage = 8,
 			minPickaxe = "Diamant",
 			color = {
@@ -180,14 +180,23 @@ return {
 			},
 		},
 	},
+	upgrades = {
+		{
+			id = "Force",
+			name = "Force de frappe",
+			bonusPerLevel = 0.25,
+			baseCost = 10,
+			growth = 1.15,
+		},
+	},
 	mining = {
 		cooldown = 0.4,
 		range = 6,
-		respawnSeconds = 8,
+		respawnSeconds = 6,
 	},
 	rebirth = {
-		baseCost = 150000,
-		costGrowth = 3,
+		baseCost = 400000,
+		costGrowth = 3.25,
 		multiplierGrowth = 2.75,
 	},
 	map = {
@@ -236,6 +245,12 @@ for _, product in Config.products do
 	productsById[product.id] = product
 end
 
+local upgradesById = {}
+for _, upgrade in Config.upgrades or {} do
+	assert(upgrade.growth > 1, `GameConfig : la croissance de prix de {upgrade.id} doit être supérieure à 1`)
+	upgradesById[upgrade.id] = upgrade
+end
+
 -- Lire une table avec une clé nil ou d'un type inattendu renvoie simplement nil.
 function Rules.pickaxe(id: any)
 	return pickaxesById[id]
@@ -251,6 +266,45 @@ end
 
 function Rules.product(id: any)
 	return productsById[id]
+end
+
+function Rules.upgrade(id: any)
+	return upgradesById[id]
+end
+
+-- Multiplicateur de dégâts des améliorations : 1 + somme des (bonusPerLevel × niveau).
+function Rules.damageMultiplier(levels: { [string]: number }?): number
+	local total = 1
+	for _, upgrade in Config.upgrades or {} do
+		total += upgrade.bonusPerLevel * ((levels and levels[upgrade.id]) or 0)
+	end
+	return total
+end
+
+-- Prix de `count` niveaux (1 par défaut) achetés à partir du niveau `level`.
+function Rules.upgradeCost(upgrade, level: number, count: number?): number
+	local k = count or 1
+	local first = upgrade.baseCost * upgrade.growth ^ level
+	return first * (upgrade.growth ^ k - 1) / (upgrade.growth - 1)
+end
+
+-- « Acheter max » : nombre de niveaux abordables avec `coins`, et leur prix total.
+function Rules.maxAffordable(upgrade, level: number, coins: number): (number, number)
+	local r = upgrade.growth
+	local first = upgrade.baseCost * r ^ level
+	local room = if upgrade.maxLevel then math.max(upgrade.maxLevel - level, 0) else math.huge
+	if coins < first or room <= 0 then
+		return 0, 0
+	end
+	local k = math.min(math.floor(math.log(coins * (r - 1) / first + 1) / math.log(r)), room)
+	-- Corrige les arrondis des flottants, dans les deux sens.
+	while k > 0 and Rules.upgradeCost(upgrade, level, k) > coins do
+		k -= 1
+	end
+	while k < room and Rules.upgradeCost(upgrade, level, k + 1) <= coins do
+		k += 1
+	end
+	return k, if k > 0 then Rules.upgradeCost(upgrade, level, k) else 0
 end
 
 function Rules.canMine(pickaxeId: any, rockId: any): boolean
@@ -338,6 +392,17 @@ local function sanitize(data)
 	data.owned[Rules.firstPickaxe().id] = true
 	if type(data.equipped) ~= "string" or not data.owned[data.equipped] then
 		data.equipped = Rules.firstPickaxe().id
+	end
+	if type(data.upgrades) ~= "table" then
+		data.upgrades = {}
+	end
+	for id, level in data.upgrades do
+		local upgrade = Rules.upgrade(id)
+		if not upgrade or type(level) ~= "number" or level ~= level or level < 0 then
+			data.upgrades[id] = nil -- amélioration retirée du jeu, ou valeur abîmée
+		else
+			data.upgrades[id] = if upgrade.maxLevel then math.min(math.floor(level), upgrade.maxLevel) else math.floor(level)
+		end
 	end
 	if type(data.purchaseIds) ~= "table" then
 		data.purchaseIds = {}
@@ -761,10 +826,11 @@ function Mining.swing(player: Player, tool: Tool)
 		return
 	end
 
-	-- Le gain suit les dégâts réellement infligés : un rocher rapporte toujours hp × coinsPerDamage × multiplicateur.
-	local damage = math.min(pickaxe.power, hp)
+	-- Chaque coup rapporte ses dégâts complets, même s'il casse le rocher : sinon la Force de frappe
+	-- ne servirait plus à rien dès qu'un coup suffit à casser un rocher. Les PV ne fixent que le nombre de coups.
+	local damage = pickaxe.power * Rules.damageMultiplier(data.upgrades)
 	local reward = damage * rockInfo.coinsPerDamage * Rules.multiplier(data.rebirths)
-	hp -= damage
+	hp = math.max(hp - damage, 0)
 	rock:SetAttribute("Hp", hp)
 	Economy.grant(player, reward)
 	Remotes.Mined:FireClient(player, rock, reward)
@@ -928,6 +994,7 @@ local DEFAULT_DATA = {
 	rebirths = 0,
 	owned = { [FIRST_PICKAXE] = true },
 	equipped = FIRST_PICKAXE,
+	upgrades = {}, -- niveau de chaque amélioration (Force de frappe...), remis à zéro au rebirth
 	purchaseIds = {}, -- reçus de produits développeur déjà accordés
 }
 
@@ -1237,6 +1304,9 @@ function PlayerState.progress(player: Player, data)
 	player:SetAttribute("Rebirths", data.rebirths)
 	player:SetAttribute("Equipped", data.equipped)
 	player:SetAttribute("Owned", table.concat(owned, ",")) -- un attribut ne peut pas contenir de table
+	for _, upgrade in Config.upgrades or {} do
+		player:SetAttribute(`Upgrade_{upgrade.id}`, data.upgrades[upgrade.id] or 0)
+	end
 	local value = stat(player, REBIRTHS_STAT)
 	if value and value:IsA("IntValue") then
 		value.Value = data.rebirths
@@ -1434,6 +1504,7 @@ local Remotes = {}
 Remotes.RequestPurchase = event("RequestPurchase") -- (pickaxeId) acheter une pioche
 Remotes.RequestEquip = event("RequestEquip") -- (pickaxeId) équiper une pioche possédée
 Remotes.RequestRebirth = event("RequestRebirth") -- () faire un rebirth
+Remotes.RequestUpgrade = event("RequestUpgrade") -- (upgradeId, "one" | "max") acheter des niveaux
 
 -- Serveur vers client : uniquement de l'affichage.
 Remotes.PurchaseGranted = event("PurchaseGranted") -- (productId) achat Robux accordé ET sauvegardé
@@ -1517,6 +1588,42 @@ local function equipPickaxe(player: Player, pickaxeId: unknown)
 	Pickaxes.equip(player)
 end
 
+-- mode "one" : un niveau ; mode "max" : tous les niveaux abordables (« Acheter max »).
+local function buyUpgrade(player: Player, upgradeId: unknown, mode: unknown)
+	if type(upgradeId) ~= "string" or (mode ~= "one" and mode ~= "max") then
+		RemoteGuard.reject(player, "amélioration : arguments invalides")
+		return
+	end
+	local upgrade = Rules.upgrade(upgradeId)
+	if not upgrade then
+		RemoteGuard.reject(player, "amélioration : inconnue")
+		return
+	end
+	local data = PlayerData.get(player)
+	if not data then
+		return
+	end
+	local level = data.upgrades[upgrade.id] or 0
+	if upgrade.maxLevel and level >= upgrade.maxLevel then
+		return
+	end
+	local count, cost = 1, Rules.upgradeCost(upgrade, level, 1)
+	if mode == "max" then
+		count, cost = Rules.maxAffordable(upgrade, level, data.coins)
+	end
+	if count <= 0 or not Economy.trySpend(player, cost, "Shop", upgrade.id) then
+		local missing = math.ceil(Rules.upgradeCost(upgrade, level, 1) - data.coins)
+		Remotes.notify(player, `Il te manque {Format.abbreviate(missing)} pièces.`, "warning")
+		return
+	end
+	data.upgrades[upgrade.id] = level + count
+	PlayerState.progress(player, data)
+	PlayerData.saveSoon(player)
+	if count > 1 then
+		Remotes.notify(player, `{upgrade.name} : +{count} niveaux (niveau {level + count})`, "success")
+	end
+end
+
 local function rebirth(player: Player)
 	local data = PlayerData.get(player)
 	if not data then
@@ -1532,6 +1639,7 @@ local function rebirth(player: Player)
 	local first = Rules.firstPickaxe()
 	data.owned = { [first.id] = true }
 	data.equipped = first.id
+	data.upgrades = {}
 	PlayerState.progress(player, data)
 	Pickaxes.equip(player)
 	PlayerData.saveSoon(player)
@@ -1543,6 +1651,7 @@ function Shop.start()
 	RemoteGuard.connect(Remotes.RequestPurchase, 2, 4, buyPickaxe)
 	RemoteGuard.connect(Remotes.RequestEquip, 2, 4, equipPickaxe)
 	RemoteGuard.connect(Remotes.RequestRebirth, 0.5, 2, rebirth)
+	RemoteGuard.connect(Remotes.RequestUpgrade, 4, 6, buyUpgrade) -- clics rapides sur « +1 »
 end
 
 return Shop
@@ -1590,6 +1699,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestPurchase = Remotes:WaitForChild("RequestPurchase") :: RemoteEvent
 local requestEquip = Remotes:WaitForChild("RequestEquip") :: RemoteEvent
 local requestRebirth = Remotes:WaitForChild("RequestRebirth") :: RemoteEvent
+local requestUpgrade = Remotes:WaitForChild("RequestUpgrade") :: RemoteEvent
 local purchaseGranted = Remotes:WaitForChild("PurchaseGranted") :: RemoteEvent
 local notifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
 local minedRemote = Remotes:WaitForChild("Mined") :: RemoteEvent
@@ -1710,6 +1820,15 @@ local function ownedSet(): { [string]: boolean }
 	return set
 end
 
+local function upgradeLevels(): { [string]: number }
+	local levels = {}
+	for _, upgrade in Config.upgrades or {} do
+		local level = player:GetAttribute(`Upgrade_{upgrade.id}`)
+		levels[upgrade.id] = if type(level) == "number" then level else 0
+	end
+	return levels
+end
+
 -- Écran ------------------------------------------------------------------------------------------
 
 local screen = create("ScreenGui", {
@@ -1773,31 +1892,48 @@ local menu = create("Frame", {
 	Name = "Menu",
 	AnchorPoint = Vector2.new(0, 0.5),
 	Position = UDim2.fromScale(0.012, 0.5),
-	Size = UDim2.fromScale(0.14, 0.36),
+	Size = UDim2.fromScale(0.14, 0.46),
 	BackgroundTransparency = 1,
 }, {
 	create("UIListLayout", {
-		Padding = UDim.new(0.04, 0),
+		Padding = UDim.new(0.03, 0),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 	}),
-	create("UISizeConstraint", { MinSize = Vector2.new(110, 120), MaxSize = Vector2.new(220, 250) }),
+	create("UISizeConstraint", { MinSize = Vector2.new(110, 150), MaxSize = Vector2.new(220, 320) }),
 })
 menu.Parent = screen
 
 local shopButton = button({
 	Name = "Shop",
 	LayoutOrder = 1,
-	Size = UDim2.fromScale(1, 0.29),
+	Size = UDim2.fromScale(1, 0.22),
 	BackgroundColor3 = COLORS.orange,
-	Text = "Pioches",
+	Text = "Boutique",
 }, 30)
 shopButton.Parent = menu
 
+-- « Acheter max » de la première amélioration en un clic, sans ouvrir la boutique.
+local mainUpgrade = Config.upgrades and Config.upgrades[1]
+local forceButton = nil
+if mainUpgrade then
+	forceButton = button({
+		Name = "UpgradeMax",
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(1, 0.22),
+		BackgroundColor3 = COLORS.blue,
+		Text = mainUpgrade.id,
+	}, 30)
+	forceButton.Parent = menu
+	forceButton.Activated:Connect(function()
+		requestUpgrade:FireServer(mainUpgrade.id, "max")
+	end)
+end
+
 local rebirthButton = button({
 	Name = "Rebirth",
-	LayoutOrder = 2,
-	Size = UDim2.fromScale(1, 0.29),
+	LayoutOrder = 3,
+	Size = UDim2.fromScale(1, 0.22),
 	BackgroundColor3 = COLORS.purple,
 	Text = "Rebirth",
 }, 30)
@@ -1807,8 +1943,8 @@ local product = Config.products[1]
 if product then
 	local robuxButton = button({
 		Name = "BuyCoins",
-		LayoutOrder = 3,
-		Size = UDim2.fromScale(1, 0.29),
+		LayoutOrder = 4,
+		Size = UDim2.fromScale(1, 0.22),
 		BackgroundColor3 = COLORS.green,
 		Text = `{product.label}\n{product.robux} R$`,
 	}, 24)
@@ -1895,16 +2031,16 @@ local function makePanel(name: string, title: string, aspect: number)
 	return frame, content
 end
 
--- Boutique de pioches : une ligne par pioche, dans l'ordre de GameConfig.
-local shopPanel, shopContent = makePanel("ShopPanel", "Pioches", 1.35)
-create("UIListLayout", { Padding = UDim.new(0.03, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
+-- Boutique : une ligne par pioche, puis une par amélioration, dans l'ordre de GameConfig.
+local shopPanel, shopContent = makePanel("ShopPanel", "Boutique", 1.35)
+create("UIListLayout", { Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
 
 local rowButtons: { [string]: TextButton } = {}
 for index, pickaxe in Config.pickaxes do
 	local row = create("Frame", {
 		Name = pickaxe.id,
 		LayoutOrder = index,
-		Size = UDim2.fromScale(1, 0.22),
+		Size = UDim2.fromScale(1, 0.175),
 		BackgroundColor3 = COLORS.panelLight,
 	}, { corner(0.2) })
 	local swatch = create("Frame", {
@@ -1948,6 +2084,68 @@ for index, pickaxe in Config.pickaxes do
 	if index == 1 then
 		firstButtons[shopPanel] = action
 	end
+	row.Parent = shopContent
+end
+
+type UpgradeRow = { name: TextLabel, info: TextLabel, plusOne: TextButton, max: TextButton }
+local upgradeRows: { [string]: UpgradeRow } = {}
+for index, upgrade in Config.upgrades or {} do
+	local row = create("Frame", {
+		Name = upgrade.id,
+		LayoutOrder = #Config.pickaxes + index,
+		Size = UDim2.fromScale(1, 0.175),
+		BackgroundColor3 = COLORS.panelLight,
+	}, { corner(0.2) })
+	local icon = text({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.02, 0.5),
+		Size = UDim2.fromScale(0.12, 0.7),
+		BackgroundColor3 = COLORS.blue,
+		BackgroundTransparency = 0,
+		Font = TITLE_FONT,
+		Text = "+",
+	}, 28)
+	corner(0.3).Parent = icon
+	create("UIAspectRatioConstraint", { AspectRatio = 1 }).Parent = icon
+	icon.Parent = row
+	local nameLabel = text({
+		Position = UDim2.fromScale(0.16, 0.08),
+		Size = UDim2.fromScale(0.4, 0.5),
+		Text = upgrade.name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 26)
+	nameLabel.Parent = row
+	local infoLabel = text({
+		Position = UDim2.fromScale(0.16, 0.56),
+		Size = UDim2.fromScale(0.4, 0.36),
+		Font = Enum.Font.GothamMedium,
+		Text = "",
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 18)
+	infoLabel.Parent = row
+	local plusOne = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.77, 0.5),
+		Size = UDim2.fromScale(0.2, 0.72),
+		Text = "",
+	}, 20)
+	plusOne.Parent = row
+	local maxButton = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.98, 0.5),
+		Size = UDim2.fromScale(0.2, 0.72),
+		Text = "",
+	}, 20)
+	maxButton.Parent = row
+	-- Le client n'envoie que l'intention : le serveur recalcule le nombre de niveaux et le prix.
+	plusOne.Activated:Connect(function()
+		requestUpgrade:FireServer(upgrade.id, "one")
+	end)
+	maxButton.Activated:Connect(function()
+		requestUpgrade:FireServer(upgrade.id, "max")
+	end)
+	upgradeRows[upgrade.id] = { name = nameLabel, info = infoLabel, plusOne = plusOne, max = maxButton }
 	row.Parent = shopContent
 end
 
@@ -2095,10 +2293,43 @@ local function render()
 		end
 	end
 
+	local levels = upgradeLevels()
+	local damageNow = Format.multiplier(Rules.damageMultiplier(levels))
+	for _, upgrade in Config.upgrades or {} do
+		local row = upgradeRows[upgrade.id]
+		local level = levels[upgrade.id]
+		row.name.Text = `{upgrade.name} · niv. {level}`
+		if upgrade.maxLevel and level >= upgrade.maxLevel then
+			row.info.Text = `Dégâts ×{damageNow}`
+			row.plusOne.Text = "Niveau max"
+			row.plusOne.BackgroundColor3 = COLORS.grey
+			row.max.Text = "-"
+			row.max.BackgroundColor3 = COLORS.grey
+			continue
+		end
+		local nextLevels = table.clone(levels)
+		nextLevels[upgrade.id] = level + 1
+		row.info.Text = `Dégâts ×{damageNow}, puis ×{Format.multiplier(Rules.damageMultiplier(nextLevels))}`
+		local nextCost = Rules.upgradeCost(upgrade, level, 1)
+		local count, total = Rules.maxAffordable(upgrade, level, coins)
+		row.plusOne.Text = `+1 : {Format.abbreviate(nextCost)}`
+		row.plusOne.BackgroundColor3 = if coins >= nextCost then COLORS.green else COLORS.grey
+		row.max.Text = if count > 0 then `Max ×{count} : {Format.abbreviate(total)}` else "Max"
+		row.max.BackgroundColor3 = if count > 0 then COLORS.green else COLORS.grey
+	end
+	if forceButton and mainUpgrade then
+		local level = levels[mainUpgrade.id]
+		local count = Rules.maxAffordable(mainUpgrade, level, coins)
+		forceButton.Text = if count > 0
+			then `{mainUpgrade.id} +{count}`
+			else `{mainUpgrade.id} : {Format.abbreviate(Rules.upgradeCost(mainUpgrade, level, 1))}`
+		forceButton.BackgroundColor3 = if count > 0 then COLORS.blue else COLORS.grey
+	end
+
 	local nextMultiplier = Format.multiplier(Rules.multiplier(rebirths + 1))
 	rebirthInfo.Text = `Rebirth n°{rebirths + 1}\nPrix : {Format.abbreviate(cost)} pièces\n`
 		.. `Gains : ×{nextMultiplier} au lieu de ×{Format.multiplier(multiplier)}\n`
-		.. "Tes pièces et tes pioches repartent de zéro."
+		.. "Tes pièces, tes pioches et tes améliorations repartent de zéro."
 	if ready then
 		rebirthConfirm.Text = "Faire un rebirth"
 		rebirthConfirm.BackgroundColor3 = COLORS.purple
@@ -2112,7 +2343,11 @@ local function renderBanner()
 	banner.Visible = player:GetAttribute("DataNotSaved") == true
 end
 
-for _, attribute in { "Coins", "Rebirths", "Equipped", "Owned" } do
+local watched = { "Coins", "Rebirths", "Equipped", "Owned" }
+for _, upgrade in Config.upgrades or {} do
+	table.insert(watched, `Upgrade_{upgrade.id}`)
+end
+for _, attribute in watched do
 	player:GetAttributeChangedSignal(attribute):Connect(render)
 end
 player:GetAttributeChangedSignal("DataNotSaved"):Connect(renderBanner)

@@ -22,6 +22,12 @@ for _, product in Config.products do
 	productsById[product.id] = product
 end
 
+local upgradesById = {}
+for _, upgrade in Config.upgrades or {} do
+	assert(upgrade.growth > 1, `GameConfig : la croissance de prix de {upgrade.id} doit être supérieure à 1`)
+	upgradesById[upgrade.id] = upgrade
+end
+
 -- Lire une table avec une clé nil ou d'un type inattendu renvoie simplement nil.
 function Rules.pickaxe(id: any)
 	return pickaxesById[id]
@@ -37,6 +43,45 @@ end
 
 function Rules.product(id: any)
 	return productsById[id]
+end
+
+function Rules.upgrade(id: any)
+	return upgradesById[id]
+end
+
+-- Multiplicateur de dégâts des améliorations : 1 + somme des (bonusPerLevel × niveau).
+function Rules.damageMultiplier(levels: { [string]: number }?): number
+	local total = 1
+	for _, upgrade in Config.upgrades or {} do
+		total += upgrade.bonusPerLevel * ((levels and levels[upgrade.id]) or 0)
+	end
+	return total
+end
+
+-- Prix de `count` niveaux (1 par défaut) achetés à partir du niveau `level`.
+function Rules.upgradeCost(upgrade, level: number, count: number?): number
+	local k = count or 1
+	local first = upgrade.baseCost * upgrade.growth ^ level
+	return first * (upgrade.growth ^ k - 1) / (upgrade.growth - 1)
+end
+
+-- « Acheter max » : nombre de niveaux abordables avec `coins`, et leur prix total.
+function Rules.maxAffordable(upgrade, level: number, coins: number): (number, number)
+	local r = upgrade.growth
+	local first = upgrade.baseCost * r ^ level
+	local room = if upgrade.maxLevel then math.max(upgrade.maxLevel - level, 0) else math.huge
+	if coins < first or room <= 0 then
+		return 0, 0
+	end
+	local k = math.min(math.floor(math.log(coins * (r - 1) / first + 1) / math.log(r)), room)
+	-- Corrige les arrondis des flottants, dans les deux sens.
+	while k > 0 and Rules.upgradeCost(upgrade, level, k) > coins do
+		k -= 1
+	end
+	while k < room and Rules.upgradeCost(upgrade, level, k + 1) <= coins do
+		k += 1
+	end
+	return k, if k > 0 then Rules.upgradeCost(upgrade, level, k) else 0
 end
 
 function Rules.canMine(pickaxeId: any, rockId: any): boolean

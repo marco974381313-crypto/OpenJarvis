@@ -131,10 +131,11 @@ function Mining.swing(player: Player, tool: Tool)
 		return
 	end
 
-	-- Le gain suit les dégâts réellement infligés : un rocher rapporte toujours hp × coinsPerDamage × multiplicateur.
-	local damage = math.min(pickaxe.power, hp)
+	-- Chaque coup rapporte ses dégâts complets, même s'il casse le rocher : sinon la Force de frappe
+	-- ne servirait plus à rien dès qu'un coup suffit à casser un rocher. Les PV ne fixent que le nombre de coups.
+	local damage = pickaxe.power * Rules.damageMultiplier(data.upgrades)
 	local reward = damage * rockInfo.coinsPerDamage * Rules.multiplier(data.rebirths)
-	hp -= damage
+	hp = math.max(hp - damage, 0)
 	rock:SetAttribute("Hp", hp)
 	Economy.grant(player, reward)
 	Remotes.Mined:FireClient(player, rock, reward)

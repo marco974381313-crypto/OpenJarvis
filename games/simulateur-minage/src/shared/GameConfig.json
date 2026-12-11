@@ -6,13 +6,16 @@
     { "id": "Diamant", "name": "Pioche en diamant", "power": 20, "price": 7500, "color": [90, 225, 255], "material": "Neon" }
   ],
   "rocks": [
-    { "id": "Pierre", "name": "Pierre", "hp": 10, "coinsPerDamage": 1, "minPickaxe": "Bois", "color": [140, 140, 145], "material": "Slate", "floor": [105, 105, 110] },
-    { "id": "Charbon", "name": "Charbon", "hp": 30, "coinsPerDamage": 2, "minPickaxe": "Pierre", "color": [45, 45, 50], "material": "Slate", "floor": [80, 75, 75] },
-    { "id": "Fer", "name": "Minerai de fer", "hp": 80, "coinsPerDamage": 4, "minPickaxe": "Fer", "color": [180, 115, 80], "material": "Slate", "floor": [120, 85, 65] },
-    { "id": "Diamant", "name": "Diamant", "hp": 200, "coinsPerDamage": 8, "minPickaxe": "Diamant", "color": [110, 225, 255], "material": "Glass", "floor": [60, 80, 110] }
+    { "id": "Pierre", "name": "Pierre", "hp": 12, "coinsPerDamage": 1, "minPickaxe": "Bois", "color": [140, 140, 145], "material": "Slate", "floor": [105, 105, 110] },
+    { "id": "Charbon", "name": "Charbon", "hp": 40, "coinsPerDamage": 2, "minPickaxe": "Pierre", "color": [45, 45, 50], "material": "Slate", "floor": [80, 75, 75] },
+    { "id": "Fer", "name": "Minerai de fer", "hp": 200, "coinsPerDamage": 4, "minPickaxe": "Fer", "color": [180, 115, 80], "material": "Slate", "floor": [120, 85, 65] },
+    { "id": "Diamant", "name": "Diamant", "hp": 2500, "coinsPerDamage": 8, "minPickaxe": "Diamant", "color": [110, 225, 255], "material": "Glass", "floor": [60, 80, 110] }
   ],
-  "mining": { "cooldown": 0.4, "range": 6, "respawnSeconds": 8 },
-  "rebirth": { "baseCost": 150000, "costGrowth": 3, "multiplierGrowth": 2.75 },
+  "upgrades": [
+    { "id": "Force", "name": "Force de frappe", "bonusPerLevel": 0.25, "baseCost": 10, "growth": 1.15 }
+  ],
+  "mining": { "cooldown": 0.4, "range": 6, "respawnSeconds": 6 },
+  "rebirth": { "baseCost": 400000, "costGrowth": 3.25, "multiplierGrowth": 2.75 },
   "map": { "firstZoneZ": 50, "zoneSpacing": 56, "zoneWidth": 64, "zoneDepth": 44, "rocksPerZone": 12 },
   "products": [
     { "id": 1834567890, "coins": 5000, "robux": 49, "label": "+5 000 pièces" }

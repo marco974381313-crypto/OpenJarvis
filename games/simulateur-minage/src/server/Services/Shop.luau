@@ -64,6 +64,42 @@ local function equipPickaxe(player: Player, pickaxeId: unknown)
 	Pickaxes.equip(player)
 end
 
+-- mode "one" : un niveau ; mode "max" : tous les niveaux abordables (« Acheter max »).
+local function buyUpgrade(player: Player, upgradeId: unknown, mode: unknown)
+	if type(upgradeId) ~= "string" or (mode ~= "one" and mode ~= "max") then
+		RemoteGuard.reject(player, "amélioration : arguments invalides")
+		return
+	end
+	local upgrade = Rules.upgrade(upgradeId)
+	if not upgrade then
+		RemoteGuard.reject(player, "amélioration : inconnue")
+		return
+	end
+	local data = PlayerData.get(player)
+	if not data then
+		return
+	end
+	local level = data.upgrades[upgrade.id] or 0
+	if upgrade.maxLevel and level >= upgrade.maxLevel then
+		return
+	end
+	local count, cost = 1, Rules.upgradeCost(upgrade, level, 1)
+	if mode == "max" then
+		count, cost = Rules.maxAffordable(upgrade, level, data.coins)
+	end
+	if count <= 0 or not Economy.trySpend(player, cost, "Shop", upgrade.id) then
+		local missing = math.ceil(Rules.upgradeCost(upgrade, level, 1) - data.coins)
+		Remotes.notify(player, `Il te manque {Format.abbreviate(missing)} pièces.`, "warning")
+		return
+	end
+	data.upgrades[upgrade.id] = level + count
+	PlayerState.progress(player, data)
+	PlayerData.saveSoon(player)
+	if count > 1 then
+		Remotes.notify(player, `{upgrade.name} : +{count} niveaux (niveau {level + count})`, "success")
+	end
+end
+
 local function rebirth(player: Player)
 	local data = PlayerData.get(player)
 	if not data then
@@ -79,6 +115,7 @@ local function rebirth(player: Player)
 	local first = Rules.firstPickaxe()
 	data.owned = { [first.id] = true }
 	data.equipped = first.id
+	data.upgrades = {}
 	PlayerState.progress(player, data)
 	Pickaxes.equip(player)
 	PlayerData.saveSoon(player)
@@ -90,6 +127,7 @@ function Shop.start()
 	RemoteGuard.connect(Remotes.RequestPurchase, 2, 4, buyPickaxe)
 	RemoteGuard.connect(Remotes.RequestEquip, 2, 4, equipPickaxe)
 	RemoteGuard.connect(Remotes.RequestRebirth, 0.5, 2, rebirth)
+	RemoteGuard.connect(Remotes.RequestUpgrade, 4, 6, buyUpgrade) -- clics rapides sur « +1 »
 end
 
 return Shop

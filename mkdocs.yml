@@ -192,6 +192,8 @@ nav:
       - Tools: user-guide/tools.md
       - Memory: user-guide/memory.md
       - External MCP Servers: user-guide/mcp-external-servers.md
+      - Free LLM APIs & Agent Tools: user-guide/free-llm-and-agent-tools.md
+      - API LLM gratuites et outils (FR): user-guide/free-llm-and-agent-tools.fr.md
       - Scheduler: user-guide/scheduler.md
       - Telemetry: user-guide/telemetry.md
       - Evaluations: user-guide/evaluations.md

@@ -1,0 +1,118 @@
+{
+  "cityName": "Bellerive",
+  "bikes": [
+    { "id": "Scooter", "name": "Scooter", "style": "scooter", "speed": 55, "accel": 24, "handling": 2.7, "price": 0 },
+    { "id": "Urbaine", "name": "Moto urbaine", "style": "city", "speed": 72, "accel": 30, "handling": 2.6, "price": 1500 },
+    { "id": "Trail", "name": "Trail", "style": "trail", "speed": 82, "accel": 36, "handling": 2.6, "price": 5000 },
+    { "id": "Roadster", "name": "Roadster", "style": "roadster", "speed": 98, "accel": 42, "handling": 2.4, "price": 15000 },
+    { "id": "Sportive", "name": "Sportive", "style": "sport", "speed": 118, "accel": 52, "handling": 2.3, "price": 45000 },
+    { "id": "Superbike", "name": "Superbike", "style": "superbike", "speed": 140, "accel": 62, "handling": 2.2, "price": 120000 }
+  ],
+  "colors": [
+    { "id": "Rouge", "rgb": [210, 35, 40] },
+    { "id": "Noir", "rgb": [32, 32, 38] },
+    { "id": "Blanc", "rgb": [235, 235, 240] },
+    { "id": "Bleu", "rgb": [30, 90, 210] },
+    { "id": "Jaune", "rgb": [245, 200, 30] },
+    { "id": "Vert", "rgb": [40, 165, 70] },
+    { "id": "Orange", "rgb": [240, 120, 20] },
+    { "id": "Violet", "rgb": [130, 60, 205] },
+    { "id": "Rose", "rgb": [240, 110, 170] },
+    { "id": "Turquoise", "rgb": [30, 190, 190] },
+    { "id": "Gris", "rgb": [130, 135, 145] },
+    { "id": "Bordeaux", "rgb": [120, 20, 40] }
+  ],
+  "driving": {
+    "brake": 110,
+    "coast": 14,
+    "reverse": 15,
+    "boostSpeed": 1.25,
+    "boostAccel": 1.7,
+    "boostSeconds": 4,
+    "boostRecharge": 9,
+    "maxLean": 28,
+    "wheelieAngle": 24,
+    "lowGravity": 0.35,
+    "callCooldown": 3,
+    "callRange": 60
+  },
+  "city": { "blocks": 8, "block": 160, "road": 40, "lane": 9, "parking": 16, "belt": 120, "beach": 110, "seed": 2026 },
+  "streetsX": [
+    "Boulevard du Nord",
+    "Rue Victor Hugo",
+    "Rue de la République",
+    "Avenue Jean Jaurès",
+    "Rue de la Paix",
+    "Avenue de la Liberté",
+    "Rue Pasteur",
+    "Rue des Lilas",
+    "Promenade de la Mer"
+  ],
+  "streetsZ": [
+    "Boulevard de l'Ouest",
+    "Rue Voltaire",
+    "Rue Molière",
+    "Avenue Gambetta",
+    "Avenue Foch",
+    "Rue Émile Zola",
+    "Rue des Écoles",
+    "Rue du Moulin",
+    "Boulevard de l'Est"
+  ],
+  "specials": {
+    "plaza": [3, 3],
+    "garage": [2, 3],
+    "stunts": [6, 3],
+    "station": [5, 5],
+    "parks": [[1, 5], [5, 1]]
+  },
+  "shops": [
+    { "id": "Pizzeria", "name": "Pizzeria Bella", "block": [1, 2], "rgb": [200, 40, 40] },
+    { "id": "Boulangerie", "name": "Boulangerie Dupont", "block": [5, 2], "rgb": [200, 140, 60] },
+    { "id": "Sushi", "name": "Sushi Tokyo", "block": [2, 5], "rgb": [40, 40, 45] },
+    { "id": "Burger", "name": "Burger Express", "block": [6, 5], "rgb": [240, 170, 20] }
+  ],
+  "delivery": {
+    "minDistance": 350,
+    "maxDistance": 1100,
+    "base": 60,
+    "perStud": 0.45,
+    "onTimeBonus": 0.5,
+    "timeBase": 12,
+    "timeSpeed": 40,
+    "radius": 16,
+    "nextDelay": 2
+  },
+  "races": [
+    {
+      "id": "Centre",
+      "name": "Tour du centre",
+      "reward": 700,
+      "points": [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [6, 3], [6, 4], [6, 5], [6, 6], [5, 6], [4, 6], [3, 6], [2, 6], [2, 5], [2, 4], [2, 3], [2, 2]]
+    },
+    {
+      "id": "Zigzag",
+      "name": "Les zigzags",
+      "reward": 900,
+      "points": [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [5, 5], [6, 5], [6, 6], [7, 6], [7, 7], [8, 7], [8, 8]]
+    },
+    {
+      "id": "Corniche",
+      "name": "Grand tour de la ville",
+      "reward": 1500,
+      "points": [[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [8, 2], [8, 4], [8, 6], [8, 8], [6, 8], [4, 8], [2, 8], [0, 8], [0, 6], [0, 4], [0, 2], [0, 0]]
+    }
+  ],
+  "medals": [
+    { "id": "Or", "speed": 100, "turn": 1.5, "share": 1 },
+    { "id": "Argent", "speed": 78, "turn": 2, "share": 0.6 },
+    { "id": "Bronze", "speed": 58, "turn": 2.5, "share": 0.35 }
+  ],
+  "race": { "finishShare": 0.15, "radius": 22, "timeLimit": 300, "maxSpeed": 220 },
+  "stunts": { "airMin": 0.6, "airPerSecond": 40, "wheelieMin": 1.5, "wheeliePerSecond": 12, "capPerMinute": 600 },
+  "dayNight": { "dayMinutes": 7, "nightMinutes": 3 },
+  "products": [
+    { "id": 0, "money": 5000, "robux": 49, "label": "+5 000 €" },
+    { "id": 0, "money": 30000, "robux": 199, "label": "+30 000 €" }
+  ]
+}

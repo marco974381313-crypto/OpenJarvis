@@ -32,7 +32,12 @@ Connecte ensuite le plugin Rojo dans Studio. Pour générer le place, utilise `r
 
 ## Mettre en ligne
 
-La première publication se fait dans Roblox Studio, avec ton compte : c'est elle qui crée l'expérience. Compte une dizaine de minutes.
+Deux façons de créer le jeu sur ton compte :
+
+- **Sans ordinateur** : crée une clé API (voir « Publier sans Studio » plus bas), puis lance `outils/publier.py --creer`, `--produit` et enfin sans option. Le script crée le jeu, lui donne son nom, crée le produit Robux et publie le place. La création de jeu par l'API est marquée « expérimentale » par Roblox : si elle est refusée, il faut passer par Studio.
+- **Avec Studio**, sur ordinateur : suis l'étape 1 ci-dessous.
+
+Ensuite, les étapes 2 à 6 se font avec ton compte, en partie depuis le Creator Hub dans un navigateur.
 
 1. **Publie.** Ouvre `SimulateurMinage.rbxlx` dans Studio, puis **File > Publish to Roblox** (Fichier > Publier sur Roblox). Choisis de créer une nouvelle expérience, puis donne-lui un nom et une description.
 2. **Teste en ligne, encore en privé.** Lance une partie depuis la page de l'expérience. Le bandeau rouge « Mode test » ne doit plus apparaître, car en ligne la sauvegarde fonctionne toujours. Joue, quitte, puis reviens : tes pièces doivent être là.
@@ -48,11 +53,30 @@ Pour tester la sauvegarde dans Studio, active **Game Settings > Security > Enabl
 Les fichiers de `src/` sont la référence : un changement fait seulement dans Studio disparaît à la prochaine génération du `.rbxlx`. Après un changement, lance `python3 build_place.py`, puis publie de l'une de ces deux façons :
 
 - **Avec Studio** : ouvre le nouveau `.rbxlx`, puis **File > Publish to Roblox**, et choisis l'expérience existante.
-- **Sans Studio** : `outils/publier.py` envoie le `.rbxlx` avec l'API Open Cloud de Roblox. Il faut l'ID de l'univers et l'ID du lieu (page de l'expérience dans le Creator Hub), et une clé API créée dans le Creator Hub (**Open Cloud > API Keys**) avec l'accès **universe-places** en écriture pour cette expérience.
+- **Sans Studio** : `ROBLOX_API_KEY=ta_cle python3 outils/publier.py` (voir ci-dessous).
+
+### Publier sans Studio
+
+`outils/publier.py` utilise l'API Open Cloud de Roblox. La clé se crée dans le Creator Hub : **create.roblox.com/dashboard/credentials**, onglet **API Keys**, bouton **Create API Key**. Ajoute ces permissions, avec **Restrict by Experience** désactivé tant que le jeu n'existe pas :
+
+| API | Opérations | Sert à |
+|---|---|---|
+| `universe` | write, publish | créer le jeu, publier |
+| `universe-places` | write | publier le place |
+| `universe.place` | write | donner son nom au jeu (facultatif) |
+| `developer-product` | write | créer le produit Robux (facultatif) |
+
+Laisse « Restrict IP addresses » désactivé, et choisis une date d'expiration. La clé ne s'affiche qu'une fois.
 
 ```
-ROBLOX_API_KEY=ta_cle python3 outils/publier.py --univers 1234567 --lieu 7654321
+export ROBLOX_API_KEY=ta_cle
+python3 outils/publier.py --creer      # une seule fois : crée le jeu, ID dans outils/experience.json
+python3 outils/publier.py --produit    # une seule fois : crée le produit, ID dans GameConfig.json
+python3 build_place.py
+python3 outils/publier.py              # publie (à refaire après chaque changement)
 ```
+
+Pour un jeu créé avec Studio, passe ses ID : `--univers 1234567 --lieu 7654321` (page de l'expérience dans le Creator Hub). Le script essaie l'ancienne méthode de publication de Roblox, puis la nouvelle (envoi asynchrone suivi jusqu'au bout) si la clé n'a pas l'accès à l'ancienne.
 
 Avec `--brouillon`, la version est enregistrée sans être mise en ligne. Les serveurs déjà ouverts gardent l'ancienne version, et les nouveaux prennent la nouvelle. Pour l'appliquer tout de suite, redémarre les serveurs depuis le Creator Hub.
 
@@ -171,4 +195,4 @@ Ce jeu a été écrit sans Roblox Studio.
 - Deux réglages visuels pourront demander une retouche : l'orientation de la pioche dans la main (`tool.Grip` dans `Pickaxes`) et la taille de l'interface sur certains écrans (vérifie dans le Device Emulator).
 - Le rythme vient d'un joueur simulé, et non de mesures.
 - Les barrières ouvertes côté client reposent sur le fait que chaque joueur simule son propre personnage. C'est le fonctionnement normal de Roblox, mais cela n'a pas été essayé ici : vérifie l'étape 9 des tests.
-- `outils/publier.py` a été testé contre un faux serveur local (adresse, en-têtes, fichier envoyé), mais pas contre l'API de Roblox, faute de clé.
+- `outils/publier.py` suit la spécification OpenAPI officielle de Roblox (dépôt `Roblox/creator-docs`). Chaque étape (création du jeu, nom, produit, publication par les deux méthodes) a été testée contre un faux serveur local, mais pas contre l'API de Roblox, faute de clé.

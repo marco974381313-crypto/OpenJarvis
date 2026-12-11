@@ -2,6 +2,8 @@
 
 Jeu de moto dans une ville entière, Bellerive : on roule dans les rues, on fait des livraisons et des courses contre la montre, on saute sur des tremplins, et l'argent gagné paie des motos plus rapides, du scooter à la superbike.
 
+En ligne (privé tant que tu ne l'as pas rendu public) : https://www.roblox.com/games/88044880742824
+
 ## Le jeu
 
 - **La ville** : 8 × 8 pâtés de maisons séparés par 18 rues qui ont toutes un nom (plaques bleues à chaque carrefour : Rue Victor Hugo, Avenue Foch...). Il y a des tours de verre au centre, des commerces avec vitrines et auvents, des quartiers de maisons avec jardins, une zone industrielle, deux parcs avec étang, et une Grand-Place avec l'hôtel de ville, une fontaine et le point d'apparition. On y trouve aussi la concession Moto Shop, une station-service, une zone de cascades, une plage avec palmiers face à la mer, et des montagnes à l'horizon. S'ajoutent les trottoirs, lampadaires, passages piétons, feux tricolores au centre, arbres d'alignement le long des avenues et voitures garées.
@@ -17,6 +19,8 @@ Jeu de moto dans une ville entière, Bellerive : on roule dans les rues, on fait
 - **Sauvegarde** : argent, motos, moto choisie, couleur, records, médailles et nombre de livraisons, avec un verrou de session et des réessais.
 
 ## Mettre en ligne
+
+**Déjà fait le 11/12/2026 :** le jeu existe (univers `10784721992`, lieu `88044880742824`, dans `outils/experience.json`), il s'appelle « Moto Ville », les produits « +5 000 € » et « +30 000 € » sont créés (ID dans `GameConfig.json`), et le place est publié.
 
 `outils/publier.py` crée le jeu, les produits Robux et publie le place, sans Studio, avec une clé API Open Cloud. C'est la même méthode et la même clé que pour le Simulateur de minage : voir « Publier sans Studio » dans `../simulateur-minage/README.md`. Dans un environnement cloud de Claude Code, la clé est dans les **Secrets réseau** (site `apis.roblox.com`, en-tête `x-api-key`), et le script se lance avec `ROBLOX_API_KEY=dummy`.
 

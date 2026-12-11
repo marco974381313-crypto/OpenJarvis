@@ -991,13 +991,13 @@ return {
 	},
 	products = {
 		{
-			id = 0,
+			id = 3743189635,
 			money = 5000,
 			robux = 49,
 			label = "+5 000 €",
 		},
 		{
-			id = 0,
+			id = 3743189640,
 			money = 30000,
 			robux = 199,
 			label = "+30 000 €",

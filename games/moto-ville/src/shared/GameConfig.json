@@ -112,7 +112,7 @@
   "stunts": { "airMin": 0.6, "airPerSecond": 40, "wheelieMin": 1.5, "wheeliePerSecond": 12, "capPerMinute": 600 },
   "dayNight": { "dayMinutes": 7, "nightMinutes": 3 },
   "products": [
-    { "id": 0, "money": 5000, "robux": 49, "label": "+5 000 €" },
-    { "id": 0, "money": 30000, "robux": 199, "label": "+30 000 €" }
+    { "id": 3743189635, "money": 5000, "robux": 49, "label": "+5 000 €" },
+    { "id": 3743189640, "money": 30000, "robux": 199, "label": "+30 000 €" }
   ]
 }

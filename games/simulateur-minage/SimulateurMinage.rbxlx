@@ -1,0 +1,2295 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Item class="ReplicatedStorage" referent="RBX00000000000000000000000000000001">
+		<Properties>
+			<string name="Name">ReplicatedStorage</string>
+		</Properties>
+		<Item class="Folder" referent="RBX00000000000000000000000000000002">
+			<Properties>
+				<string name="Name">Shared</string>
+			</Properties>
+			<Item class="ModuleScript" referent="RBX00000000000000000000000000000003">
+				<Properties>
+					<string name="Name">Format</string>
+					<ProtectedString name="Source"><![CDATA[-- ReplicatedStorage/Shared/Format (ModuleScript)
+-- Affichage des nombres : 1.25K, 3.4M...
+local Format = {}
+
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
+
+function Format.abbreviate(n: number): string
+	if n ~= n then
+		return "0"
+	end
+	if n < 1000 then
+		return tostring(math.floor(n))
+	end
+	local tier = math.min(math.floor(math.log10(n) / 3), #SUFFIXES - 1)
+	local scaled = math.floor(n / 10 ^ (tier * 3) * 100) / 100 -- tronqué : 999 999 n'affiche jamais « 1000K »
+	local text = string.format("%.2f", scaled):gsub("%.?0+$", "")
+	return text .. SUFFIXES[tier + 1]
+end
+
+-- Petits gains avec une décimale (« +2.7 »), les autres abrégés.
+function Format.gain(n: number): string
+	if n < 100 then
+		local text = string.format("%.1f", math.floor(n * 10) / 10):gsub("%.0$", "")
+		return text
+	end
+	return Format.abbreviate(n)
+end
+
+-- Multiplicateur avec au plus deux décimales : « 2.75 », « 7.56 », puis abrégé.
+function Format.multiplier(m: number): string
+	if m < 1000 then
+		local text = string.format("%.2f", math.floor(m * 100) / 100):gsub("%.?0+$", "")
+		return text
+	end
+	return Format.abbreviate(m)
+end
+
+return Format
+]]></ProtectedString>
+				</Properties>
+			</Item>
+			<Item class="ModuleScript" referent="RBX00000000000000000000000000000004">
+				<Properties>
+					<string name="Name">GameConfig</string>
+					<ProtectedString name="Source"><![CDATA[-- Généré depuis src/shared/GameConfig.json par build_place.py.
+return {
+	pickaxes = {
+		{
+			id = "Bois",
+			name = "Pioche en bois",
+			power = 1,
+			price = 0,
+			color = {
+				150,
+				105,
+				60,
+			},
+			material = "Wood",
+		},
+		{
+			id = "Pierre",
+			name = "Pioche en pierre",
+			power = 3,
+			price = 25,
+			color = {
+				150,
+				150,
+				155,
+			},
+			material = "Slate",
+		},
+		{
+			id = "Fer",
+			name = "Pioche en fer",
+			power = 8,
+			price = 750,
+			color = {
+				205,
+				210,
+				220,
+			},
+			material = "Metal",
+		},
+		{
+			id = "Diamant",
+			name = "Pioche en diamant",
+			power = 20,
+			price = 7500,
+			color = {
+				90,
+				225,
+				255,
+			},
+			material = "Neon",
+		},
+	},
+	rocks = {
+		{
+			id = "Pierre",
+			name = "Pierre",
+			hp = 10,
+			coinsPerDamage = 1,
+			minPickaxe = "Bois",
+			color = {
+				140,
+				140,
+				145,
+			},
+			material = "Slate",
+			floor = {
+				105,
+				105,
+				110,
+			},
+		},
+		{
+			id = "Charbon",
+			name = "Charbon",
+			hp = 30,
+			coinsPerDamage = 2,
+			minPickaxe = "Pierre",
+			color = {
+				45,
+				45,
+				50,
+			},
+			material = "Basalt",
+			floor = {
+				80,
+				75,
+				75,
+			},
+		},
+		{
+			id = "Fer",
+			name = "Minerai de fer",
+			hp = 80,
+			coinsPerDamage = 4,
+			minPickaxe = "Fer",
+			color = {
+				180,
+				115,
+				80,
+			},
+			material = "Slate",
+			floor = {
+				120,
+				85,
+				65,
+			},
+		},
+		{
+			id = "Diamant",
+			name = "Diamant",
+			hp = 200,
+			coinsPerDamage = 8,
+			minPickaxe = "Diamant",
+			color = {
+				110,
+				225,
+				255,
+			},
+			material = "Glass",
+			floor = {
+				60,
+				80,
+				110,
+			},
+		},
+	},
+	mining = {
+		cooldown = 0.4,
+		range = 6,
+		respawnSeconds = 8,
+	},
+	rebirth = {
+		baseCost = 150000,
+		costGrowth = 3,
+		multiplierGrowth = 2.75,
+	},
+	map = {
+		firstZoneZ = 50,
+		zoneSpacing = 56,
+		zoneWidth = 64,
+		zoneDepth = 44,
+		rocksPerZone = 12,
+	},
+	products = {
+		{
+			id = 1834567890,
+			coins = 5000,
+			robux = 49,
+			label = "+5 000 pièces",
+		},
+	},
+}
+]]></ProtectedString>
+				</Properties>
+			</Item>
+			<Item class="ModuleScript" referent="RBX00000000000000000000000000000005">
+				<Properties>
+					<string name="Name">Rules</string>
+					<ProtectedString name="Source"><![CDATA[-- ReplicatedStorage/Shared/Rules (ModuleScript)
+-- Les règles du jeu calculées à partir de GameConfig. Le serveur s'en sert pour décider,
+-- le client seulement pour afficher les mêmes chiffres.
+local Config = require(script.Parent.GameConfig)
+
+local Rules = {}
+
+local pickaxesById = {}
+local tiers = {}
+for index, pickaxe in Config.pickaxes do
+	pickaxesById[pickaxe.id] = pickaxe
+	tiers[pickaxe.id] = index
+end
+
+local rocksById = {}
+for _, rock in Config.rocks do
+	rocksById[rock.id] = rock
+end
+
+local productsById = {}
+for _, product in Config.products do
+	productsById[product.id] = product
+end
+
+-- Lire une table avec une clé nil ou d'un type inattendu renvoie simplement nil.
+function Rules.pickaxe(id: any)
+	return pickaxesById[id]
+end
+
+function Rules.firstPickaxe()
+	return Config.pickaxes[1]
+end
+
+function Rules.rock(id: any)
+	return rocksById[id]
+end
+
+function Rules.product(id: any)
+	return productsById[id]
+end
+
+function Rules.canMine(pickaxeId: any, rockId: any): boolean
+	local tier = tiers[pickaxeId]
+	local rock = rocksById[rockId]
+	if tier == nil or rock == nil then
+		return false
+	end
+	return tier >= (tiers[rock.minPickaxe] or math.huge)
+end
+
+-- Multiplicateur de gains après `rebirths` rebirths : 1, 2.75, 7.56...
+function Rules.multiplier(rebirths: number): number
+	return Config.rebirth.multiplierGrowth ^ rebirths
+end
+
+-- Pièces nécessaires pour le prochain rebirth : 150K, 450K, 1.35M...
+function Rules.rebirthCost(rebirths: number): number
+	return Config.rebirth.baseCost * Config.rebirth.costGrowth ^ rebirths
+end
+
+function Rules.color(rgb: { number }): Color3
+	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+end
+
+function Rules.material(name: string, fallback: Enum.Material): Enum.Material
+	local ok, value = pcall(function()
+		return (Enum.Material :: any)[name]
+	end)
+	return if ok and value then value else fallback
+end
+
+return Rules
+]]></ProtectedString>
+				</Properties>
+			</Item>
+		</Item>
+	</Item>
+	<Item class="ServerScriptService" referent="RBX00000000000000000000000000000006">
+		<Properties>
+			<string name="Name">ServerScriptService</string>
+		</Properties>
+		<Item class="Folder" referent="RBX00000000000000000000000000000007">
+			<Properties>
+				<string name="Name">Server</string>
+			</Properties>
+			<Item class="Script" referent="RBX00000000000000000000000000000008">
+				<Properties>
+					<string name="Name">Main</string>
+					<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Main (Script)
+-- Point d'entrée du serveur : construit la mine, branche les services, puis prépare chaque joueur
+-- une fois ses données chargées.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"))
+
+local Services = script.Parent:WaitForChild("Services")
+local _Remotes = require(Services.Remotes) -- crée ReplicatedStorage.Remotes avant l'arrivée des clients
+local Map = require(Services.Map)
+local Mining = require(Services.Mining)
+local Pickaxes = require(Services.Pickaxes)
+local PlayerData = require(Services.PlayerData)
+local PlayerState = require(Services.PlayerState)
+local Purchases = require(Services.Purchases)
+local Shop = require(Services.Shop)
+
+-- Remet d'aplomb des données abîmées ou issues d'une ancienne version du jeu.
+local function sanitize(data)
+	if type(data.coins) ~= "number" or data.coins ~= data.coins or data.coins < 0 or data.coins == math.huge then
+		data.coins = 0
+	end
+	if type(data.rebirths) ~= "number" or data.rebirths ~= data.rebirths or data.rebirths < 0 then
+		data.rebirths = 0
+	end
+	data.rebirths = math.floor(data.rebirths)
+	if type(data.owned) ~= "table" then
+		data.owned = {}
+	end
+	for id in data.owned do
+		if not Rules.pickaxe(id) then
+			data.owned[id] = nil -- pioche retirée du jeu
+		end
+	end
+	data.owned[Rules.firstPickaxe().id] = true
+	if type(data.equipped) ~= "string" or not data.owned[data.equipped] then
+		data.equipped = Rules.firstPickaxe().id
+	end
+	if type(data.purchaseIds) ~= "table" then
+		data.purchaseIds = {}
+	end
+end
+
+local function onLoaded(player: Player, data)
+	sanitize(data)
+	PlayerState.init(player, data)
+	-- Le client affiche un bandeau quand rien n'est sauvegardé (Studio sans accès aux API).
+	player:SetAttribute("DataNotSaved", PlayerData.isMemoryOnly(player))
+	Pickaxes.equip(player)
+end
+
+local function onPlayerAdded(player: Player)
+	player.CharacterAdded:Connect(function(character)
+		-- L'outil disparaît à chaque mort : on redonne la pioche équipée à la réapparition.
+		task.defer(function()
+			if player.Character == character and PlayerData.get(player) then
+				Pickaxes.equip(player)
+			end
+		end)
+	end)
+end
+
+Map.build()
+Mining.start()
+Shop.start()
+Purchases.start()
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do
+	onPlayerAdded(player)
+end
+
+PlayerData.onLoaded(onLoaded)
+PlayerData.start()
+]]></ProtectedString>
+				</Properties>
+			</Item>
+			<Item class="Folder" referent="RBX00000000000000000000000000000009">
+				<Properties>
+					<string name="Name">Services</string>
+				</Properties>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000A">
+					<Properties>
+						<string name="Name">Economy</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Economy (ModuleScript)
+-- Chaque pièce entre ou sort par ces fonctions, côté serveur uniquement (skill roblox-simulator-economy).
+local AnalyticsService = game:GetService("AnalyticsService")
+
+local PlayerData = require(script.Parent.PlayerData)
+local PlayerState = require(script.Parent.PlayerState)
+
+local Economy = {}
+
+local function valid(amount: number): boolean
+	return typeof(amount) == "number" and amount == amount and amount >= 0 and amount < math.huge
+end
+
+local function log(player: Player, flow: Enum.AnalyticsEconomyFlowType, amount: number, balance: number, transactionType: string?, sku: string?)
+	if transactionType and amount > 0 then
+		pcall(AnalyticsService.LogEconomyEvent, AnalyticsService, player, flow, "Coins", amount, balance, transactionType, sku)
+	end
+end
+
+-- transactionType : nil pour les gains très fréquents (chaque coup de pioche), qu'on ne journalise pas un par un.
+function Economy.grant(player: Player, amount: number, transactionType: string?): boolean
+	local data = PlayerData.get(player)
+	if not data or not valid(amount) then
+		return false
+	end
+	data.coins += amount
+	PlayerState.coins(player, data)
+	log(player, Enum.AnalyticsEconomyFlowType.Source, amount, data.coins, transactionType)
+	return true
+end
+
+function Economy.trySpend(player: Player, amount: number, transactionType: string, sku: string?): boolean
+	local data = PlayerData.get(player)
+	if not data or not valid(amount) or data.coins < amount then
+		return false
+	end
+	data.coins -= amount
+	PlayerState.coins(player, data)
+	log(player, Enum.AnalyticsEconomyFlowType.Sink, amount, data.coins, transactionType, sku)
+	return true
+end
+
+-- Rebirth : toutes les pièces repartent à zéro.
+function Economy.spendAll(player: Player, transactionType: string): number
+	local data = PlayerData.get(player)
+	if not data then
+		return 0
+	end
+	local amount = data.coins
+	data.coins = 0
+	PlayerState.coins(player, data)
+	log(player, Enum.AnalyticsEconomyFlowType.Sink, amount, 0, transactionType, "Rebirth")
+	return amount
+end
+
+return Economy
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000B">
+					<Properties>
+						<string name="Name">Map</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Map (ModuleScript)
+-- Construit la mine au démarrage du serveur : sol, point d'apparition, chemin, puis une zone par type
+-- de rocher (sol coloré, panneau, rochers tagués « Rock »). Tout est réglé dans GameConfig.
+-- La carte n'existe donc qu'en jeu : en mode édition, le Workspace reste vide.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("GameConfig"))
+local Rules = require(Shared:WaitForChild("Rules"))
+
+local ROCK_TAG = "Rock"
+local GRID_COLUMNS = 4
+local FLOOR_TOP = 0.4 -- hauteur du dessus des sols de zone
+
+local Map = {}
+
+-- Crée une pièce ancrée sans la placer dans le monde : l'appelant règle Parent en dernier.
+local function part(props: { [string]: any }): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	local target: any = p
+	for key, value in props do
+		target[key] = value
+	end
+	return p
+end
+
+local function sign(text: string, base: Vector3, parent: Instance)
+	local post = part({
+		Name = "SignPost",
+		Size = Vector3.new(0.6, 4, 0.6),
+		CFrame = CFrame.new(base + Vector3.new(0, 2, 0)),
+		Color = Color3.fromRGB(110, 80, 50),
+		Material = Enum.Material.Wood,
+	})
+	post.Parent = parent
+
+	-- Sans rotation, la face avant (Front) regarde vers -Z, c'est-à-dire vers le point d'apparition.
+	local board = part({
+		Name = "Sign",
+		Size = Vector3.new(14, 4.5, 0.5),
+		CFrame = CFrame.new(base + Vector3.new(0, 5.6, 0)),
+		Color = Color3.fromRGB(70, 50, 35),
+		Material = Enum.Material.Wood,
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.Text = text
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextScaled = true
+	label.TextStrokeTransparency = 0.4
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0.08, 0)
+	padding.PaddingBottom = UDim.new(0.08, 0)
+	padding.PaddingLeft = UDim.new(0.04, 0)
+	padding.PaddingRight = UDim.new(0.04, 0)
+	padding.Parent = label
+	label.Parent = gui
+	gui.Parent = board
+	board.Parent = parent
+end
+
+local function rock(info, position: Vector3, rng: Random, parent: Instance)
+	local size = rng:NextNumber(3.8, 5.2)
+	local p = part({
+		Name = info.id,
+		Size = Vector3.new(size, size * 0.8, size),
+		CFrame = CFrame.new(position + Vector3.new(0, size * 0.4 - 0.3, 0))
+			* CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+		Color = Rules.color(info.color),
+		Material = Rules.material(info.material, Enum.Material.Slate),
+	})
+	p:SetAttribute("RockType", info.id)
+	p:SetAttribute("MaxHp", info.hp)
+	p:SetAttribute("Hp", info.hp)
+	p:SetAttribute("Broken", false)
+	CollectionService:AddTag(p, ROCK_TAG)
+	p.Parent = parent
+end
+
+function Map.build()
+	local m = Config.map
+	local folder = Instance.new("Folder")
+	folder.Name = "Mine"
+
+	-- Dans un place créé à partir du modèle « Baseplate », on garde son sol et son point d'apparition.
+	if not Workspace:FindFirstChild("Baseplate") then
+		local ground = part({
+			Name = "Ground",
+			Size = Vector3.new(400, 2, 600),
+			CFrame = CFrame.new(0, -1, 200),
+			Color = Color3.fromRGB(95, 160, 75),
+			Material = Enum.Material.Grass,
+		})
+		ground.Parent = folder
+	end
+	if not Workspace:FindFirstChildWhichIsA("SpawnLocation", true) then
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Anchored = true
+		spawn.Size = Vector3.new(10, 1, 10)
+		spawn.CFrame = CFrame.new(0, 0.5, 0)
+		spawn.Duration = 0 -- pas de champ de force à l'apparition
+		spawn.Color = Color3.fromRGB(240, 200, 80)
+		spawn.TopSurface = Enum.SurfaceType.Smooth
+		spawn.Parent = folder
+	end
+
+	local lastZoneEnd = m.firstZoneZ + (#Config.rocks - 1) * m.zoneSpacing + m.zoneDepth / 2
+	local path = part({
+		Name = "Path",
+		Size = Vector3.new(10, 0.2, lastZoneEnd - 4),
+		CFrame = CFrame.new(0, 0.1, (lastZoneEnd + 4) / 2),
+		Color = Color3.fromRGB(160, 150, 130),
+		Material = Enum.Material.Cobblestone,
+	})
+	path.Parent = folder
+
+	local rows = math.ceil(m.rocksPerZone / GRID_COLUMNS)
+	for index, info in Config.rocks do
+		local zone = Instance.new("Folder")
+		zone.Name = `Zone{index}_{info.id}`
+		local centerZ = m.firstZoneZ + (index - 1) * m.zoneSpacing
+
+		local floor = part({
+			Name = "Floor",
+			Size = Vector3.new(m.zoneWidth, FLOOR_TOP, m.zoneDepth),
+			CFrame = CFrame.new(0, FLOOR_TOP / 2, centerZ),
+			Color = Rules.color(info.floor or info.color),
+			Material = Enum.Material.Slate,
+		})
+		floor.Parent = zone
+
+		local needed = Rules.pickaxe(info.minPickaxe)
+		local neededText = if needed then `{needed.name} requise` else ""
+		sign(`Zone {index} : {info.name}\n{neededText}`, Vector3.new(-14, 0, centerZ - m.zoneDepth / 2 - 2), zone)
+
+		-- Rochers sur une grille légèrement décalée au hasard (graine fixe : la carte est la même à chaque partie).
+		local rng = Random.new(index * 7919)
+		for n = 0, m.rocksPerZone - 1 do
+			local column = n % GRID_COLUMNS
+			local row = n // GRID_COLUMNS
+			local x = -m.zoneWidth / 2 + (column + 0.5) * m.zoneWidth / GRID_COLUMNS + rng:NextNumber(-2.5, 2.5)
+			local z = centerZ - m.zoneDepth / 2 + (row + 0.5) * m.zoneDepth / rows + rng:NextNumber(-2.5, 2.5)
+			rock(info, Vector3.new(x, FLOOR_TOP, z), rng, zone)
+		end
+		zone.Parent = folder
+	end
+
+	folder.Parent = Workspace
+end
+
+return Map
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000C">
+					<Properties>
+						<string name="Name">Mining</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Mining (ModuleScript)
+-- Le minage est décidé par le serveur : Tool.Activated se déclenche aussi côté serveur quand le joueur
+-- clique, donc le client n'a aucun remote à appeler et ne peut pas annoncer de dégâts ni de gains.
+-- Le serveur vérifie le délai entre deux coups, la pioche équipée, la distance et le niveau de pioche.
+local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("GameConfig"))
+local Rules = require(Shared:WaitForChild("Rules"))
+local Economy = require(script.Parent.Economy)
+local PlayerData = require(script.Parent.PlayerData)
+local Remotes = require(script.Parent.Remotes)
+
+local ROCK_TAG = "Rock"
+local COOLDOWN = Config.mining.cooldown
+local COOLDOWN_TOLERANCE = 0.05 -- les clics arrivent avec un peu de gigue réseau
+local RANGE = Config.mining.range -- distance au bord du rocher, en studs
+local RESPAWN_SECONDS = Config.mining.respawnSeconds
+local HINT_INTERVAL = 2.5 -- au plus un message « il te faut une meilleure pioche » toutes les 2,5 s
+
+local lastSwing: { [Player]: number } = {}
+local lastHint: { [Player]: number } = {}
+
+local Mining = {}
+
+-- Le script Animate par défaut des personnages joue l'animation de coup d'outil
+-- quand un StringValue « toolanim » valant « Slash » apparaît dans l'outil tenu.
+local function playSwing(tool: Tool)
+	local anim = Instance.new("StringValue")
+	anim.Name = "toolanim"
+	anim.Value = "Slash"
+	anim.Parent = tool
+	Debris:AddItem(anim, 1)
+end
+
+-- Renvoie le meilleur rocher minable à portée, et sinon le rocher à portée qui demande une meilleure pioche.
+local function findTarget(root: BasePart, pickaxeId: string): (BasePart?, BasePart?)
+	local best, bestScore = nil, math.huge
+	local blocked, blockedScore = nil, math.huge
+	local look = root.CFrame.LookVector
+	for _, rock in CollectionService:GetTagged(ROCK_TAG) do
+		if not rock:IsA("BasePart") or rock:GetAttribute("Broken") then
+			continue
+		end
+		local offset = rock.Position - root.Position
+		local distance = offset.Magnitude
+		if distance > RANGE + math.max(rock.Size.X, rock.Size.Z) / 2 then
+			continue
+		end
+		-- Les rochers devant le joueur passent avant ceux qui sont derrière lui.
+		local flat = Vector3.new(offset.X, 0, offset.Z)
+		local facing = if flat.Magnitude > 0.01 then look:Dot(flat.Unit) else 1
+		local score = distance - facing * 4
+		if Rules.canMine(pickaxeId, rock:GetAttribute("RockType")) then
+			if score < bestScore then
+				best, bestScore = rock, score
+			end
+		elseif score < blockedScore then
+			blocked, blockedScore = rock, score
+		end
+	end
+	return best, blocked
+end
+
+local function breakRock(rock: BasePart)
+	rock:SetAttribute("Broken", true)
+	rock.Transparency = 1
+	rock.CanCollide = false
+	rock.CanQuery = false
+	task.delay(RESPAWN_SECONDS, function()
+		if rock.Parent then
+			rock:SetAttribute("Hp", rock:GetAttribute("MaxHp"))
+			rock.Transparency = 0
+			rock.CanCollide = true
+			rock.CanQuery = true
+			rock:SetAttribute("Broken", false)
+		end
+	end)
+end
+
+local function hint(player: Player, rock: BasePart, now: number)
+	if now - (lastHint[player] or -math.huge) < HINT_INTERVAL then
+		return
+	end
+	lastHint[player] = now
+	local rockInfo = Rules.rock(rock:GetAttribute("RockType"))
+	local needed = rockInfo and Rules.pickaxe(rockInfo.minPickaxe)
+	if needed then
+		Remotes.notify(player, `Il te faut la {string.lower(needed.name)} pour ce rocher.`, "warning")
+	end
+end
+
+-- Appelé par Pickaxes quand un joueur clique avec sa pioche.
+function Mining.swing(player: Player, tool: Tool)
+	local now = os.clock()
+	if now - (lastSwing[player] or -math.huge) < COOLDOWN - COOLDOWN_TOLERANCE then
+		return
+	end
+	local data = PlayerData.get(player)
+	local character = player.Character
+	if not data or not character or tool.Parent ~= character then
+		return
+	end
+	local pickaxeId = tool:GetAttribute("PickaxeId")
+	local pickaxe = Rules.pickaxe(pickaxeId)
+	if not pickaxe or pickaxeId ~= data.equipped then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+
+	lastSwing[player] = now
+	playSwing(tool)
+
+	local rock, blocked = findTarget(root, pickaxe.id)
+	if not rock then
+		if blocked then
+			hint(player, blocked, now)
+		end
+		return
+	end
+	local rockInfo = Rules.rock(rock:GetAttribute("RockType"))
+	local hp = rock:GetAttribute("Hp")
+	if not rockInfo or type(hp) ~= "number" or hp <= 0 then
+		return
+	end
+
+	-- Le gain suit les dégâts réellement infligés : un rocher rapporte toujours hp × coinsPerDamage × multiplicateur.
+	local damage = math.min(pickaxe.power, hp)
+	local reward = damage * rockInfo.coinsPerDamage * Rules.multiplier(data.rebirths)
+	hp -= damage
+	rock:SetAttribute("Hp", hp)
+	Economy.grant(player, reward)
+	Remotes.Mined:FireClient(player, rock, reward)
+	if hp <= 0 then
+		breakRock(rock)
+	end
+end
+
+function Mining.start()
+	Players.PlayerRemoving:Connect(function(player)
+		lastSwing[player] = nil
+		lastHint[player] = nil
+	end)
+end
+
+return Mining
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000D">
+					<Properties>
+						<string name="Name">Pickaxes</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Pickaxes (ModuleScript)
+-- Fabrique l'outil de la pioche équipée et le met dans les mains du personnage.
+-- Les outils sont construits en code : il n'y a aucun modèle à importer.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"))
+local Mining = require(script.Parent.Mining)
+local PlayerData = require(script.Parent.PlayerData)
+
+local HANDLE_COLOR = Color3.fromRGB(115, 80, 50)
+
+local Pickaxes = {}
+
+local function toolPart(name: string, size: Vector3, color: Color3, material: Enum.Material): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Color = color
+	part.Material = material
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+	return part
+end
+
+local function buildTool(pickaxe): Tool
+	local tool = Instance.new("Tool")
+	tool.Name = pickaxe.name
+	tool.ToolTip = `Puissance {pickaxe.power}`
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	-- Le manche dépasse d'un stud sous la main, le fer est en haut.
+	tool.Grip = CFrame.new(0, -1, 0)
+	tool:SetAttribute("PickaxeId", pickaxe.id)
+
+	local handle = toolPart("Handle", Vector3.new(0.35, 3, 0.35), HANDLE_COLOR, Enum.Material.Wood)
+	local head = toolPart(
+		"Head",
+		Vector3.new(0.45, 0.5, 2.6),
+		Rules.color(pickaxe.color),
+		Rules.material(pickaxe.material, Enum.Material.SmoothPlastic)
+	)
+	-- Un Weld avec C0 explicite : la position du fer ne dépend pas du moment où l'outil entre dans le Workspace.
+	local weld = Instance.new("Weld")
+	weld.Part0 = handle
+	weld.Part1 = head
+	weld.C0 = CFrame.new(0, 1.35, 0)
+	weld.Parent = handle
+	head.Parent = tool
+	handle.Parent = tool
+	return tool
+end
+
+local function removePickaxes(player: Player)
+	local containers = {}
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		table.insert(containers, backpack)
+	end
+	if player.Character then
+		table.insert(containers, player.Character)
+	end
+	for _, container in containers do
+		for _, child in container:GetChildren() do
+			if child:IsA("Tool") and child:GetAttribute("PickaxeId") ~= nil then
+				child:Destroy()
+			end
+		end
+	end
+end
+
+-- Donne au joueur (vivant, données chargées) la pioche équipée, et retire les autres.
+function Pickaxes.equip(player: Player)
+	local data = PlayerData.get(player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not data or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	removePickaxes(player)
+	local pickaxe = Rules.pickaxe(data.equipped) or Rules.firstPickaxe()
+	local tool = buildTool(pickaxe)
+	tool.Activated:Connect(function()
+		Mining.swing(player, tool)
+	end)
+	tool.Parent = character -- mettre l'outil dans le personnage l'équipe directement
+end
+
+return Pickaxes
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000E">
+					<Properties>
+						<string name="Name">PlayerData</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/PlayerData (ModuleScript)
+-- Sauvegarde des joueurs avec verrou de session, d'après la skill roblox-datastores :
+--   - réessais au chargement, et jamais de sauvegarde de données qui n'ont pas pu être chargées ;
+--   - un seul serveur à la fois écrit les données d'un joueur (verrou repris de force après 45 s) ;
+--   - sauvegarde automatique, au départ, à l'arrêt du serveur, et peu après un achat (saveSoon).
+-- Dans Studio sans accès aux API, le jeu marche quand même avec des données de test non sauvegardées.
+-- Main appelle PlayerData.onLoaded(...) puis PlayerData.start().
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"))
+
+local IS_STUDIO = RunService:IsStudio()
+local STORE_NAME = if IS_STUDIO then "Minage_dev" else "Minage_v1" -- les tests de Studio ne touchent pas aux vraies données
+local SCHEMA_VERSION = 1
+local AUTOSAVE_INTERVAL = 120 -- secondes ; chaque sauvegarde rafraîchit aussi le verrou
+local MAX_ATTEMPTS = 4
+-- Dans Studio sans accès aux API, inutile d'attendre 14 s de réessais : on passe tout de suite en mode test.
+local LOAD_ATTEMPTS = if IS_STUDIO then 1 else MAX_ATTEMPTS
+local LOCK_STALE_AFTER = 3 * AUTOSAVE_INTERVAL -- verrou non rafraîchi depuis 6 min : son serveur est mort
+-- Temps laissé à l'ancien serveur pour finir sa sauvegarde. Dans Studio, le magasin _dev n'est utilisé
+-- par aucun serveur en ligne : un verrou restant vient d'un test arrêté brutalement, on le reprend aussitôt.
+local LOCK_MAX_WAIT = if IS_STUDIO then 0 else 45
+local LOCK_RETRY_DELAY = 5
+local SAVE_SOON_DELAY = 10 -- regroupe les sauvegardes demandées après un achat
+
+-- GetDataStore échoue dans un place jamais publié, ou sans accès aux API dans Studio.
+local storeOk, storeOrErr = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
+local store = if storeOk then storeOrErr else nil
+if not storeOk then
+	warn(`DataStores indisponibles : {storeOrErr}. Publie le place et active l'accès aux API (voir le README).`)
+end
+
+local FIRST_PICKAXE = Rules.firstPickaxe().id
+local DEFAULT_DATA = {
+	schema = SCHEMA_VERSION,
+	coins = 0,
+	rebirths = 0,
+	owned = { [FIRST_PICKAXE] = true },
+	equipped = FIRST_PICKAXE,
+	purchaseIds = {}, -- reçus de produits développeur déjà accordés
+}
+
+type Session = { data: { [string]: any }, token: string, saving: boolean, saveQueued: boolean, memoryOnly: boolean }
+local sessions: { [Player]: Session } = {}
+local loadedCallbacks: { (Player, { [string]: any }) -> () } = {}
+
+local PlayerData = {}
+
+local function deepCopy(t)
+	local copy = {}
+	for k, v in t do
+		copy[k] = if type(v) == "table" then deepCopy(v) else v
+	end
+	return copy
+end
+
+-- Ajoute les champs apparus après la première sauvegarde de ce joueur.
+local function reconcile(data, defaults)
+	for k, v in defaults do
+		if data[k] == nil then
+			data[k] = if type(v) == "table" then deepCopy(v) else v
+		end
+	end
+	return data
+end
+
+local function migrate(data)
+	-- Exemple pour plus tard : if data.schema < 2 then ... data.schema = 2 end
+	return data
+end
+
+local function withRetries(fn, attempts: number)
+	local lastErr
+	for attempt = 1, attempts do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		lastErr = result
+		warn(`Échec DataStore, tentative {attempt}/{attempts} : {result}`)
+		if attempt < attempts then
+			task.wait(math.min(2 ^ attempt, 8))
+		end
+	end
+	return false, lastErr
+end
+
+local function keyFor(player: Player): string
+	return `player_{player.UserId}`
+end
+
+-- Un jeton par chargement : même un retour rapide sur le même serveur ne partage pas le verrou.
+local function newLock(token: string)
+	return { token = token, jobId = game.JobId, time = os.time() }
+end
+
+local function memorySession(): Session
+	return { data = deepCopy(DEFAULT_DATA), token = "", saving = false, saveQueued = false, memoryOnly = true }
+end
+
+function PlayerData.load(player: Player): boolean
+	if not store then
+		if IS_STUDIO then
+			sessions[player] = memorySession()
+			return true
+		end
+		player:Kick("Impossible de charger tes données. Reviens dans une minute.")
+		return false
+	end
+
+	local token = HttpService:GenerateGUID(false)
+	local started = os.clock()
+	while player.Parent do
+		local force = os.clock() - started >= LOCK_MAX_WAIT
+		local lockedElsewhere = false
+		local ok, result = withRetries(function()
+			return store:UpdateAsync(keyFor(player), function(stored)
+				local lock = stored and stored.lock
+				lockedElsewhere = lock ~= nil and lock.token ~= token and os.time() - lock.time < LOCK_STALE_AFTER
+				if lockedElsewhere and not force then
+					return nil -- annule l'écriture : un autre serveur sauvegarde encore ce joueur
+				end
+				local data = if stored then migrate(reconcile(stored, DEFAULT_DATA)) else deepCopy(DEFAULT_DATA)
+				data.lock = newLock(token) -- cette session devient la seule à pouvoir écrire ces données
+				return data, { player.UserId }
+			end)
+		end, LOAD_ATTEMPTS)
+		if not ok then
+			if IS_STUDIO then
+				warn(`DataStores injoignables dans Studio ({result}) : données de test non sauvegardées.`)
+				sessions[player] = memorySession()
+				return true
+			end
+			-- En ligne : ne PAS créer de session, sauvegarder les valeurs par défaut écraserait les vraies données.
+			player:Kick("Impossible de charger tes données. Reviens dans une minute.")
+			return false
+		end
+		if not lockedElsewhere or force then
+			if lockedElsewhere then
+				warn(`Verrou de {player.UserId} repris de force après {LOCK_MAX_WAIT} s d'attente`)
+			end
+			sessions[player] = { data = result, token = token, saving = false, saveQueued = false, memoryOnly = false }
+			if not player.Parent then
+				PlayerData.save(player, true) -- parti pendant le chargement : libère le verrou posé
+				return false
+			end
+			return true
+		end
+		task.wait(LOCK_RETRY_DELAY)
+	end
+	return false
+end
+
+-- Renvoie true une fois les dernières données écrites en sécurité.
+function PlayerData.save(player: Player, release: boolean?): boolean
+	local session = sessions[player]
+	if not session then
+		return false
+	end
+	if session.memoryOnly then
+		if release then
+			sessions[player] = nil
+		end
+		return true -- Studio sans DataStores : rien à écrire
+	end
+	while session.saving do
+		task.wait()
+	end
+	if sessions[player] ~= session then
+		-- Session fermée pendant l'attente : rien ne garantit que nos derniers changements sont écrits.
+		return false
+	end
+	session.saving = true
+	local lockLost = false
+	local ok, err = withRetries(function()
+		return store:UpdateAsync(keyFor(player), function(stored)
+			local lock = stored and stored.lock
+			lockLost = lock == nil or lock.token ~= session.token
+			if lockLost then
+				return nil -- une autre session a repris ces données : ne jamais les écraser
+			end
+			session.data.lock = if release then nil else newLock(session.token)
+			return session.data, { player.UserId }
+		end)
+	end, MAX_ATTEMPTS)
+	session.saving = false
+	if ok and lockLost then
+		warn(`Verrou perdu pour {player.UserId} : sauvegarde annulée`)
+		sessions[player] = nil
+		if player.Parent then
+			player:Kick("Tes données ont été ouvertes sur un autre serveur. Reconnecte-toi.")
+		end
+		return false
+	end
+	if not ok then
+		warn(`Échec de la sauvegarde de {player.UserId} : {err}`)
+	end
+	if release then
+		sessions[player] = nil
+	end
+	return ok
+end
+
+-- Après un changement important (pioche, rebirth) : sauvegarde dans quelques secondes,
+-- en regroupant les demandes rapprochées. Ne remplace pas la sauvegarde avant PurchaseGranted.
+function PlayerData.saveSoon(player: Player)
+	local session = sessions[player]
+	if not session or session.saveQueued then
+		return
+	end
+	session.saveQueued = true
+	task.delay(SAVE_SOON_DELAY, function()
+		session.saveQueued = false
+		if sessions[player] == session then
+			PlayerData.save(player)
+		end
+	end)
+end
+
+-- nil tant que le chargement n'est pas fini : l'appelant doit le gérer.
+function PlayerData.get(player: Player)
+	local session = sessions[player]
+	return session and session.data
+end
+
+-- true dans Studio sans DataStores : rien n'est sauvegardé pour ce joueur.
+function PlayerData.isMemoryOnly(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and session.memoryOnly
+end
+
+-- Appelé une fois par joueur, quand ses données sont prêtes.
+function PlayerData.onLoaded(callback: (Player, { [string]: any }) -> ())
+	table.insert(loadedCallbacks, callback)
+end
+
+local function onPlayerAdded(player: Player)
+	if not PlayerData.load(player) then
+		return
+	end
+	local data = PlayerData.get(player)
+	if data then
+		for _, callback in loadedCallbacks do
+			task.spawn(callback, player, data)
+		end
+	end
+end
+
+local started = false
+function PlayerData.start()
+	if started then
+		return
+	end
+	started = true
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		PlayerData.save(player, true)
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			for player in sessions do
+				task.spawn(PlayerData.save, player, false)
+			end
+		end
+	end)
+
+	-- Le serveur dispose d'environ 30 s après le début de l'arrêt : on sauvegarde tout le monde
+	-- en parallèle, puis on attend la fin des écritures.
+	game:BindToClose(function()
+		for player in sessions do
+			task.spawn(PlayerData.save, player, true)
+		end
+		local deadline = os.clock() + 25
+		while next(sessions) and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX0000000000000000000000000000000F">
+					<Properties>
+						<string name="Name">PlayerState</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/PlayerState (ModuleScript)
+-- Recopie les données du serveur là où le client peut les lire : attributs du Player
+-- (Coins, Rebirths, Equipped, Owned) et leaderstats pour la liste des joueurs.
+-- Le client ne fait qu'afficher ces valeurs ; il ne les renvoie jamais.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
+
+local COINS_STAT = "Pièces"
+local REBIRTHS_STAT = "Rebirths"
+
+local PlayerState = {}
+
+local function stat(player: Player, name: string): ValueBase?
+	local leaderstats = player:FindFirstChild("leaderstats")
+	return leaderstats and leaderstats:FindFirstChild(name) :: ValueBase?
+end
+
+function PlayerState.init(player: Player, data)
+	if not player:FindFirstChild("leaderstats") then
+		local leaderstats = Instance.new("Folder")
+		leaderstats.Name = "leaderstats"
+		-- StringValue : la liste des joueurs affiche « 1.25M » au lieu d'un nombre à 7 chiffres.
+		local coins = Instance.new("StringValue")
+		coins.Name = COINS_STAT
+		coins.Parent = leaderstats
+		local rebirths = Instance.new("IntValue")
+		rebirths.Name = REBIRTHS_STAT
+		rebirths.Parent = leaderstats
+		leaderstats.Parent = player
+	end
+	PlayerState.coins(player, data)
+	PlayerState.progress(player, data)
+end
+
+function PlayerState.coins(player: Player, data)
+	player:SetAttribute("Coins", data.coins)
+	local value = stat(player, COINS_STAT)
+	if value and value:IsA("StringValue") then
+		value.Value = Format.abbreviate(data.coins)
+	end
+end
+
+function PlayerState.progress(player: Player, data)
+	local owned = {}
+	for _, pickaxe in Config.pickaxes do
+		if data.owned[pickaxe.id] then
+			table.insert(owned, pickaxe.id)
+		end
+	end
+	player:SetAttribute("Rebirths", data.rebirths)
+	player:SetAttribute("Equipped", data.equipped)
+	player:SetAttribute("Owned", table.concat(owned, ",")) -- un attribut ne peut pas contenir de table
+	local value = stat(player, REBIRTHS_STAT)
+	if value and value:IsA("IntValue") then
+		value.Value = data.rebirths
+	end
+end
+
+return PlayerState
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000010">
+					<Properties>
+						<string name="Name">Purchases</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Purchases (ModuleScript)
+-- Produits développeur (Robux). Un seul ProcessReceipt par serveur : il est défini ici et nulle part ailleurs.
+-- Le handler est idempotent (un reçu n'est jamais accordé deux fois) et ne confirme qu'après une sauvegarde réussie.
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local Economy = require(script.Parent.Economy)
+local PlayerData = require(script.Parent.PlayerData)
+local Remotes = require(script.Parent.Remotes)
+
+local PURCHASE_HISTORY_SIZE = 100
+local DATA_WAIT_SECONDS = 15
+
+local Purchases = {}
+
+-- Ce que donne chaque produit. Les ID viennent de GameConfig.products.
+local PRODUCTS: { [number]: (Player) -> boolean } = {}
+for _, product in Config.products do
+	PRODUCTS[product.id] = function(player: Player): boolean
+		return Economy.grant(player, product.coins, Enum.AnalyticsEconomyTransactionType.IAP.Name)
+	end
+end
+
+-- Garde seulement les reçus les plus récents : un reçu non confirmé en fait forcément partie.
+local function trimPurchaseIds(data)
+	local entries = {}
+	for id, time in data.purchaseIds do
+		table.insert(entries, { id = id, time = time })
+	end
+	if #entries <= PURCHASE_HISTORY_SIZE then
+		return
+	end
+	table.sort(entries, function(a, b)
+		return a.time > b.time
+	end)
+	for i = PURCHASE_HISTORY_SIZE + 1, #entries do
+		data.purchaseIds[entries[i].id] = nil
+	end
+end
+
+-- Roblox appelle souvent ProcessReceipt dès l'arrivée du joueur, avant la fin du chargement de ses données.
+local function waitForData(player: Player, timeout: number)
+	local deadline = os.clock() + timeout
+	local data = PlayerData.get(player)
+	while not data and player.Parent and os.clock() < deadline do
+		task.wait(0.5)
+		data = PlayerData.get(player)
+	end
+	return data
+end
+
+local function processReceipt(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local data = player and waitForData(player, DATA_WAIT_SECONDS)
+	if not player or not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- réessayé plus tard, par exemple à sa prochaine connexion
+	end
+
+	if not data.purchaseIds[receipt.PurchaseId] then
+		local grant = PRODUCTS[receipt.ProductId]
+		if not grant then
+			warn(`Produit inconnu : {receipt.ProductId}. Ajoute-le dans GameConfig.products.`)
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		if not grant(player) then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		data.purchaseIds[receipt.PurchaseId] = os.time()
+		trimPurchaseIds(data)
+	end
+
+	-- Sauvegarder avant de confirmer. Si la sauvegarde échoue, Roblox renvoie le reçu plus tard,
+	-- et purchaseIds empêche un second gain.
+	if PlayerData.save(player) then
+		Remotes.PurchaseGranted:FireClient(player, receipt.ProductId)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+function Purchases.start()
+	MarketplaceService.ProcessReceipt = processReceipt
+end
+
+return Purchases
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000011">
+					<Properties>
+						<string name="Name">RemoteGuard</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/RemoteGuard (ModuleScript)
+-- Limite de fréquence par joueur pour chaque remote (skill roblox-networking).
+local Players = game:GetService("Players")
+
+local RemoteGuard = {}
+
+type Bucket = { tokens: number, last: number }
+local buckets: { [Player]: { [string]: Bucket } } = {}
+local rejections: { [Player]: number } = {}
+
+-- « Token bucket » : en moyenne `rate` demandes par seconde, avec des rafales jusqu'à `burst`.
+function RemoteGuard.allow(player: Player, name: string, rate: number, burst: number): boolean
+	local now = os.clock()
+	local perPlayer = buckets[player]
+	if not perPlayer then
+		perPlayer = {}
+		buckets[player] = perPlayer
+	end
+	local bucket = perPlayer[name]
+	if not bucket then
+		bucket = { tokens = burst, last = now }
+		perPlayer[name] = bucket
+	end
+	bucket.tokens = math.min(burst, bucket.tokens + (now - bucket.last) * rate)
+	bucket.last = now
+	if bucket.tokens < 1 then
+		return false
+	end
+	bucket.tokens -= 1
+	return true
+end
+
+-- Compte les demandes refusées : un journal pour repérer les tricheurs, pas une sanction automatique.
+function RemoteGuard.reject(player: Player, reason: string)
+	local count = (rejections[player] or 0) + 1
+	rejections[player] = count
+	if count == 20 or count % 100 == 0 then
+		warn(`{player.Name} ({player.UserId}) : {count} demandes refusées, dernière raison : {reason}`)
+	end
+end
+
+-- Branche un handler derrière la limite de fréquence. Le handler fait ensuite sa propre validation.
+function RemoteGuard.connect(remote: RemoteEvent, rate: number, burst: number, handler: (Player, ...any) -> ())
+	remote.OnServerEvent:Connect(function(player: Player, ...)
+		if not RemoteGuard.allow(player, remote.Name, rate, burst) then
+			RemoteGuard.reject(player, `fréquence de {remote.Name}`)
+			return
+		end
+		handler(player, ...)
+	end)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	buckets[player] = nil
+	rejections[player] = nil
+end)
+
+return RemoteGuard
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000012">
+					<Properties>
+						<string name="Name">Remotes</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Remotes (ModuleScript)
+-- Crée ReplicatedStorage.Remotes au démarrage du serveur. Les clients les attendent avec WaitForChild.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local folder = ReplicatedStorage:FindFirstChild("Remotes")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "Remotes"
+	folder.Parent = ReplicatedStorage
+end
+
+local function event(name: string): RemoteEvent
+	local remote = folder:FindFirstChild(name)
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = folder
+	end
+	return remote :: RemoteEvent
+end
+
+local Remotes = {}
+
+-- Client vers serveur : des intentions, toujours branchées derrière RemoteGuard et revérifiées.
+Remotes.RequestPurchase = event("RequestPurchase") -- (pickaxeId) acheter une pioche
+Remotes.RequestEquip = event("RequestEquip") -- (pickaxeId) équiper une pioche possédée
+Remotes.RequestRebirth = event("RequestRebirth") -- () faire un rebirth
+
+-- Serveur vers client : uniquement de l'affichage.
+Remotes.PurchaseGranted = event("PurchaseGranted") -- (productId) achat Robux accordé ET sauvegardé
+Remotes.Notify = event("Notify") -- (texte, genre) message à l'écran
+Remotes.Mined = event("Mined") -- (rocher, gain) petit « +12 » à côté du compteur
+
+function Remotes.notify(player: Player, text: string, kind: string?)
+	Remotes.Notify:FireClient(player, text, kind or "info")
+end
+
+return Remotes
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
+					<Properties>
+						<string name="Name">Shop</string>
+						<ProtectedString name="Source"><![CDATA[-- ServerScriptService/Server/Services/Shop (ModuleScript)
+-- Achat et équipement des pioches, et rebirth. Le client n'envoie que l'identifiant de la pioche :
+-- le prix, le solde et ce que le joueur possède sont lus côté serveur.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Format = require(Shared:WaitForChild("Format"))
+local Rules = require(Shared:WaitForChild("Rules"))
+local Economy = require(script.Parent.Economy)
+local Pickaxes = require(script.Parent.Pickaxes)
+local PlayerData = require(script.Parent.PlayerData)
+local PlayerState = require(script.Parent.PlayerState)
+local RemoteGuard = require(script.Parent.RemoteGuard)
+local Remotes = require(script.Parent.Remotes)
+
+local Shop = {}
+
+local function buyPickaxe(player: Player, pickaxeId: unknown)
+	if type(pickaxeId) ~= "string" then
+		RemoteGuard.reject(player, "achat : type invalide")
+		return
+	end
+	local pickaxe = Rules.pickaxe(pickaxeId)
+	if not pickaxe then
+		RemoteGuard.reject(player, "achat : pioche inconnue")
+		return
+	end
+	local data = PlayerData.get(player)
+	if not data or data.owned[pickaxe.id] then
+		return
+	end
+	if not Economy.trySpend(player, pickaxe.price, Enum.AnalyticsEconomyTransactionType.Shop.Name, pickaxe.id) then
+		local missing = math.ceil(pickaxe.price - data.coins)
+		Remotes.notify(player, `Il te manque {Format.abbreviate(missing)} pièces.`, "warning")
+		return
+	end
+	data.owned[pickaxe.id] = true
+	data.equipped = pickaxe.id
+	PlayerState.progress(player, data)
+	Pickaxes.equip(player)
+	PlayerData.saveSoon(player) -- un crash du serveur ne fera pas perdre la nouvelle pioche
+	Remotes.notify(player, `{pickaxe.name} achetée et équipée !`, "success")
+end
+
+local function equipPickaxe(player: Player, pickaxeId: unknown)
+	if type(pickaxeId) ~= "string" then
+		RemoteGuard.reject(player, "équiper : type invalide")
+		return
+	end
+	local pickaxe = Rules.pickaxe(pickaxeId)
+	local data = PlayerData.get(player)
+	if not pickaxe or not data then
+		return
+	end
+	if not data.owned[pickaxe.id] then
+		RemoteGuard.reject(player, "équiper : pioche non possédée")
+		return
+	end
+	if data.equipped == pickaxe.id then
+		return
+	end
+	data.equipped = pickaxe.id
+	PlayerState.progress(player, data)
+	Pickaxes.equip(player)
+end
+
+local function rebirth(player: Player)
+	local data = PlayerData.get(player)
+	if not data then
+		return
+	end
+	local cost = Rules.rebirthCost(data.rebirths)
+	if data.coins < cost then
+		Remotes.notify(player, `Il te faut {Format.abbreviate(cost)} pièces pour un rebirth.`, "warning")
+		return
+	end
+	Economy.spendAll(player, Enum.AnalyticsEconomyTransactionType.Gameplay.Name)
+	data.rebirths += 1
+	local first = Rules.firstPickaxe()
+	data.owned = { [first.id] = true }
+	data.equipped = first.id
+	PlayerState.progress(player, data)
+	Pickaxes.equip(player)
+	PlayerData.saveSoon(player)
+	local multiplier = Format.multiplier(Rules.multiplier(data.rebirths))
+	Remotes.notify(player, `Rebirth n°{data.rebirths} ! Tes gains sont multipliés par {multiplier}.`, "success")
+end
+
+function Shop.start()
+	RemoteGuard.connect(Remotes.RequestPurchase, 2, 4, buyPickaxe)
+	RemoteGuard.connect(Remotes.RequestEquip, 2, 4, equipPickaxe)
+	RemoteGuard.connect(Remotes.RequestRebirth, 0.5, 2, rebirth)
+end
+
+return Shop
+]]></ProtectedString>
+					</Properties>
+				</Item>
+			</Item>
+		</Item>
+	</Item>
+	<Item class="StarterPlayer" referent="RBX00000000000000000000000000000014">
+		<Properties>
+			<string name="Name">StarterPlayer</string>
+		</Properties>
+		<Item class="StarterPlayerScripts" referent="RBX00000000000000000000000000000015">
+			<Properties>
+				<string name="Name">StarterPlayerScripts</string>
+			</Properties>
+			<Item class="Folder" referent="RBX00000000000000000000000000000016">
+				<Properties>
+					<string name="Name">Client</string>
+				</Properties>
+				<Item class="LocalScript" referent="RBX00000000000000000000000000000017">
+					<Properties>
+						<string name="Name">Hud</string>
+						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/Hud (LocalScript)
+-- Construit toute l'interface en code : pièces, rebirths, boutique de pioches, rebirth, achat en Robux,
+-- notifications. Le client affiche les attributs que le serveur pose sur le Player et n'envoie que des
+-- intentions (« acheter la pioche Fer ») que le serveur vérifie.
+local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("GameConfig"))
+local Format = require(Shared:WaitForChild("Format"))
+local Rules = require(Shared:WaitForChild("Rules"))
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local requestPurchase = Remotes:WaitForChild("RequestPurchase") :: RemoteEvent
+local requestEquip = Remotes:WaitForChild("RequestEquip") :: RemoteEvent
+local requestRebirth = Remotes:WaitForChild("RequestRebirth") :: RemoteEvent
+local purchaseGranted = Remotes:WaitForChild("PurchaseGranted") :: RemoteEvent
+local notifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
+local minedRemote = Remotes:WaitForChild("Mined") :: RemoteEvent
+
+local COLORS = {
+	panel = Color3.fromRGB(30, 32, 44),
+	panelLight = Color3.fromRGB(50, 54, 72),
+	text = Color3.fromRGB(255, 255, 255),
+	muted = Color3.fromRGB(185, 190, 210),
+	gold = Color3.fromRGB(255, 205, 70),
+	green = Color3.fromRGB(65, 180, 85),
+	blue = Color3.fromRGB(60, 130, 220),
+	purple = Color3.fromRGB(145, 85, 225),
+	orange = Color3.fromRGB(235, 140, 45),
+	red = Color3.fromRGB(215, 65, 65),
+	grey = Color3.fromRGB(95, 100, 115),
+}
+local KIND_COLORS = {
+	info = COLORS.text,
+	success = Color3.fromRGB(130, 235, 130),
+	warning = Color3.fromRGB(255, 195, 95),
+}
+local TITLE_FONT = Enum.Font.FredokaOne
+local BODY_FONT = Enum.Font.GothamBold
+local MAX_TOASTS = 3
+
+-- Petits outils de construction ---------------------------------------------------------------
+
+local function create(className: string, props: { [string]: any }, children: { Instance }?): any
+	local instance = Instance.new(className)
+	local target: any = instance
+	for key, value in props do
+		target[key] = value
+	end
+	for _, child in children or {} do
+		child.Parent = instance
+	end
+	return instance
+end
+
+local function corner(scale: number)
+	return create("UICorner", { CornerRadius = UDim.new(scale, 0) })
+end
+
+local function padding(scale: number)
+	local p = UDim.new(scale, 0)
+	return create("UIPadding", { PaddingTop = p, PaddingBottom = p, PaddingLeft = p, PaddingRight = p })
+end
+
+local function maxText(size: number)
+	return create("UITextSizeConstraint", { MaxTextSize = size })
+end
+
+local function withDefaults(defaults: { [string]: any }, props: { [string]: any })
+	for key, value in props do
+		defaults[key] = value
+	end
+	return defaults
+end
+
+local function text(props: { [string]: any }, maxSize: number)
+	return create("TextLabel", withDefaults({
+		BackgroundTransparency = 1,
+		Font = BODY_FONT,
+		TextColor3 = COLORS.text,
+		TextScaled = true,
+		TextStrokeTransparency = 0.6,
+	}, props), { maxText(maxSize) })
+end
+
+-- Bouton avec un petit effet d'appui (sur un UIScale, pour ne pas gêner les layouts).
+local function button(props: { [string]: any }, maxSize: number)
+	local scale = create("UIScale", {})
+	local b = create("TextButton", withDefaults({
+		AutoButtonColor = true,
+		BackgroundColor3 = COLORS.grey,
+		Font = TITLE_FONT,
+		TextColor3 = COLORS.text,
+		TextScaled = true,
+		TextStrokeTransparency = 0.5,
+	}, props), {
+		corner(0.25),
+		maxText(maxSize),
+		padding(0.08),
+		create("UIStroke", {
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Color = Color3.new(0, 0, 0),
+			Thickness = 2,
+			Transparency = 0.5,
+		}),
+		scale,
+	})
+	local press = TweenService:Create(
+		scale,
+		TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true), -- joue puis revient
+		{ Scale = 0.92 }
+	)
+	b.Activated:Connect(function()
+		press:Play()
+	end)
+	return b
+end
+
+local function isGamepad(): boolean
+	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+end
+
+local function ownedSet(): { [string]: boolean }
+	local set = {}
+	local raw = player:GetAttribute("Owned")
+	if type(raw) == "string" then
+		for _, id in string.split(raw, ",") do
+			if id ~= "" then
+				set[id] = true
+			end
+		end
+	end
+	return set
+end
+
+-- Écran ------------------------------------------------------------------------------------------
+
+local screen = create("ScreenGui", {
+	Name = "Hud",
+	ResetOnSpawn = false, -- l'interface survit à la mort du personnage
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+
+-- Compteur de pièces, rebirths et barre de progression vers le prochain rebirth (en haut à gauche).
+local statsFrame = create("Frame", {
+	Name = "Stats",
+	Position = UDim2.fromScale(0.012, 0.02),
+	Size = UDim2.fromScale(0.25, 0.16),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.15,
+}, {
+	corner(0.12),
+	padding(0.04),
+	create("UIAspectRatioConstraint", { AspectRatio = 2.6 }),
+	create("UISizeConstraint", { MinSize = Vector2.new(180, 70), MaxSize = Vector2.new(340, 131) }),
+})
+statsFrame.Parent = screen
+
+local coinsLabel = text({
+	Name = "Coins",
+	Size = UDim2.fromScale(1, 0.45),
+	Font = TITLE_FONT,
+	Text = "Chargement...",
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, 40)
+coinsLabel.Parent = statsFrame
+
+local rebirthLabel = text({
+	Name = "Rebirths",
+	Position = UDim2.fromScale(0, 0.47),
+	Size = UDim2.fromScale(1, 0.24),
+	Text = "",
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, 22)
+rebirthLabel.Parent = statsFrame
+
+local progressBack = create("Frame", {
+	Name = "RebirthProgress",
+	Position = UDim2.fromScale(0, 0.76),
+	Size = UDim2.fromScale(1, 0.24),
+	BackgroundColor3 = COLORS.panelLight,
+}, { corner(0.5) })
+progressBack.Parent = statsFrame
+local progressFill = create("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = COLORS.purple,
+}, { corner(0.5) })
+progressFill.Parent = progressBack
+local progressText = text({ Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 2 }, 18)
+progressText.Parent = progressBack
+
+-- Boutons du menu (à gauche, au milieu de l'écran).
+local menu = create("Frame", {
+	Name = "Menu",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.fromScale(0.012, 0.5),
+	Size = UDim2.fromScale(0.14, 0.36),
+	BackgroundTransparency = 1,
+}, {
+	create("UIListLayout", {
+		Padding = UDim.new(0.04, 0),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}),
+	create("UISizeConstraint", { MinSize = Vector2.new(110, 120), MaxSize = Vector2.new(220, 250) }),
+})
+menu.Parent = screen
+
+local shopButton = button({
+	Name = "Shop",
+	LayoutOrder = 1,
+	Size = UDim2.fromScale(1, 0.29),
+	BackgroundColor3 = COLORS.orange,
+	Text = "Pioches",
+}, 30)
+shopButton.Parent = menu
+
+local rebirthButton = button({
+	Name = "Rebirth",
+	LayoutOrder = 2,
+	Size = UDim2.fromScale(1, 0.29),
+	BackgroundColor3 = COLORS.purple,
+	Text = "Rebirth",
+}, 30)
+rebirthButton.Parent = menu
+
+local product = Config.products[1]
+if product then
+	local robuxButton = button({
+		Name = "BuyCoins",
+		LayoutOrder = 3,
+		Size = UDim2.fromScale(1, 0.29),
+		BackgroundColor3 = COLORS.green,
+		Text = `{product.label}\n{product.robux} R$`,
+	}, 24)
+	robuxButton.Parent = menu
+	robuxButton.Activated:Connect(function()
+		-- La fenêtre d'achat de Roblox s'ouvre ; c'est le serveur (ProcessReceipt) qui accorde les pièces.
+		MarketplaceService:PromptProductPurchase(player, product.id)
+	end)
+end
+
+-- Fenêtres (une seule ouverte à la fois) ----------------------------------------------------------
+
+local panels = {}
+local panelScales = {}
+local firstButtons = {}
+local openPanel = nil
+
+local function setOpen(target)
+	for _, frame in panels do
+		frame.Visible = frame == target
+	end
+	openPanel = target
+	if target then
+		local scale = panelScales[target]
+		scale.Scale = 0.85
+		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		if isGamepad() and firstButtons[target] then
+			GuiService.SelectedObject = firstButtons[target]
+		end
+	end
+end
+
+local function toggle(target)
+	setOpen(if openPanel == target then nil else target)
+end
+
+local function makePanel(name: string, title: string, aspect: number)
+	local scale = create("UIScale", {})
+	local frame = create("Frame", {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.55, 0.62),
+		BackgroundColor3 = COLORS.panel,
+		Visible = false,
+	}, {
+		corner(0.05),
+		create("UIAspectRatioConstraint", { AspectRatio = aspect }),
+		create("UISizeConstraint", { MaxSize = Vector2.new(640, 480) }),
+		create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = COLORS.panelLight, Thickness = 3 }),
+		scale,
+	})
+	local titleLabel = text({
+		Position = UDim2.fromScale(0.05, 0.04),
+		Size = UDim2.fromScale(0.75, 0.12),
+		Font = TITLE_FONT,
+		Text = title,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 36)
+	titleLabel.Parent = frame
+	local close = button({
+		Name = "Close",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.96, 0.04),
+		Size = UDim2.fromScale(0.12, 0.12),
+		BackgroundColor3 = COLORS.red,
+		Text = "X",
+	}, 28)
+	create("UIAspectRatioConstraint", { AspectRatio = 1 }).Parent = close
+	close.Parent = frame
+	close.Activated:Connect(function()
+		setOpen(nil)
+	end)
+	local content = create("Frame", {
+		Name = "Content",
+		Position = UDim2.fromScale(0.05, 0.2),
+		Size = UDim2.fromScale(0.9, 0.75),
+		BackgroundTransparency = 1,
+	})
+	content.Parent = frame
+	frame.Parent = screen
+	table.insert(panels, frame)
+	panelScales[frame] = scale
+	return frame, content
+end
+
+-- Boutique de pioches : une ligne par pioche, dans l'ordre de GameConfig.
+local shopPanel, shopContent = makePanel("ShopPanel", "Pioches", 1.35)
+create("UIListLayout", { Padding = UDim.new(0.03, 0), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = shopContent
+
+local rowButtons: { [string]: TextButton } = {}
+for index, pickaxe in Config.pickaxes do
+	local row = create("Frame", {
+		Name = pickaxe.id,
+		LayoutOrder = index,
+		Size = UDim2.fromScale(1, 0.22),
+		BackgroundColor3 = COLORS.panelLight,
+	}, { corner(0.2) })
+	local swatch = create("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.02, 0.5),
+		Size = UDim2.fromScale(0.12, 0.7),
+		BackgroundColor3 = Rules.color(pickaxe.color),
+	}, { corner(0.3), create("UIAspectRatioConstraint", { AspectRatio = 1 }) })
+	swatch.Parent = row
+	local nameLabel = text({
+		Position = UDim2.fromScale(0.16, 0.08),
+		Size = UDim2.fromScale(0.48, 0.5),
+		Text = pickaxe.name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 26)
+	nameLabel.Parent = row
+	local infoLabel = text({
+		Position = UDim2.fromScale(0.16, 0.56),
+		Size = UDim2.fromScale(0.48, 0.36),
+		Font = Enum.Font.GothamMedium,
+		Text = `Puissance {pickaxe.power}`,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 18)
+	infoLabel.Parent = row
+	local action = button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.98, 0.5),
+		Size = UDim2.fromScale(0.32, 0.72),
+		Text = "",
+	}, 24)
+	action.Parent = row
+	action.Activated:Connect(function()
+		if not ownedSet()[pickaxe.id] then
+			requestPurchase:FireServer(pickaxe.id)
+		elseif player:GetAttribute("Equipped") ~= pickaxe.id then
+			requestEquip:FireServer(pickaxe.id)
+		end
+	end)
+	rowButtons[pickaxe.id] = action
+	if index == 1 then
+		firstButtons[shopPanel] = action
+	end
+	row.Parent = shopContent
+end
+
+-- Fenêtre de rebirth.
+local rebirthPanel, rebirthContent = makePanel("RebirthPanel", "Rebirth", 1.5)
+local rebirthInfo = text({
+	Size = UDim2.fromScale(1, 0.62),
+	Font = Enum.Font.GothamMedium,
+	Text = "",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+}, 26)
+rebirthInfo.Parent = rebirthContent
+local rebirthConfirm = button({
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.fromScale(0.5, 1),
+	Size = UDim2.fromScale(0.6, 0.28),
+	BackgroundColor3 = COLORS.purple,
+	Text = "Faire un rebirth",
+}, 30)
+rebirthConfirm.Parent = rebirthContent
+firstButtons[rebirthPanel] = rebirthConfirm
+rebirthConfirm.Activated:Connect(function()
+	local coins = player:GetAttribute("Coins") or 0
+	local rebirths = player:GetAttribute("Rebirths") or 0
+	if coins >= Rules.rebirthCost(rebirths) then
+		requestRebirth:FireServer() -- le serveur revérifie le prix
+		setOpen(nil)
+	end
+end)
+
+shopButton.Activated:Connect(function()
+	toggle(shopPanel)
+end)
+rebirthButton.Activated:Connect(function()
+	toggle(rebirthPanel)
+end)
+
+-- Notifications (au-dessus de la barre d'outils) -----------------------------------------------
+
+local toastHolder = create("Frame", {
+	Name = "Toasts",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.fromScale(0.5, 0.85),
+	Size = UDim2.fromScale(0.42, 0.22),
+	BackgroundTransparency = 1,
+}, {
+	create("UIListLayout", {
+		Padding = UDim.new(0.04, 0),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	}),
+})
+toastHolder.Parent = screen
+
+local toasts = {}
+local toastOrder = 0
+local function toast(message: string, kind: string?)
+	toastOrder += 1
+	local label = text({
+		LayoutOrder = toastOrder,
+		Size = UDim2.fromScale(1, 0.3),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.2,
+		Text = message,
+		TextColor3 = KIND_COLORS[kind or "info"] or COLORS.text,
+	}, 24)
+	corner(0.3).Parent = label
+	create("UIPadding", { PaddingLeft = UDim.new(0.03, 0), PaddingRight = UDim.new(0.03, 0) }).Parent = label
+	label.Parent = toastHolder
+	table.insert(toasts, label)
+	while #toasts > MAX_TOASTS do
+		table.remove(toasts, 1):Destroy()
+	end
+	task.delay(3, function()
+		if not label.Parent then
+			return
+		end
+		local fade = TweenService:Create(label, TweenInfo.new(0.4), {
+			BackgroundTransparency = 1,
+			TextTransparency = 1,
+			TextStrokeTransparency = 1,
+		})
+		fade:Play()
+		fade.Completed:Wait()
+		local index = table.find(toasts, label)
+		if index then
+			table.remove(toasts, index)
+		end
+		label:Destroy()
+	end)
+end
+
+-- Bandeau affiché quand la progression n'est pas sauvegardée (Studio sans accès aux API).
+local banner = text({
+	Name = "NotSavedBanner",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.01),
+	Size = UDim2.fromScale(0.5, 0.045),
+	BackgroundColor3 = COLORS.red,
+	BackgroundTransparency = 0.25,
+	Text = "Mode test : la progression n'est pas sauvegardée (voir le README)",
+	Visible = false,
+}, 20)
+corner(0.3).Parent = banner
+banner.Parent = screen
+
+-- Affichage à partir des attributs du serveur ----------------------------------------------------
+
+local function render()
+	local coins = player:GetAttribute("Coins")
+	if type(coins) ~= "number" then
+		coinsLabel.Text = "Chargement..."
+		return
+	end
+	local rebirths = player:GetAttribute("Rebirths") or 0
+	local equipped = player:GetAttribute("Equipped")
+	local owned = ownedSet()
+	local multiplier = Rules.multiplier(rebirths)
+	local cost = Rules.rebirthCost(rebirths)
+	local progress = math.clamp(coins / cost, 0, 1)
+	local ready = coins >= cost
+
+	coinsLabel.Text = `{Format.abbreviate(coins)} pièces`
+	rebirthLabel.Text = `Rebirths : {rebirths}  ·  gains ×{Format.multiplier(multiplier)}`
+	progressFill.Size = UDim2.fromScale(progress, 1)
+	progressText.Text = if ready then "Rebirth prêt !" else `Rebirth : {math.floor(progress * 100)} %`
+	rebirthButton.Text = if ready then "Rebirth !" else "Rebirth"
+
+	for _, pickaxe in Config.pickaxes do
+		local action = rowButtons[pickaxe.id]
+		if equipped == pickaxe.id then
+			action.Text = "Équipée"
+			action.BackgroundColor3 = COLORS.grey
+		elseif owned[pickaxe.id] then
+			action.Text = "Équiper"
+			action.BackgroundColor3 = COLORS.blue
+		elseif coins >= pickaxe.price then
+			action.Text = `Acheter : {Format.abbreviate(pickaxe.price)}`
+			action.BackgroundColor3 = COLORS.green
+		else
+			action.Text = `{Format.abbreviate(pickaxe.price)} pièces`
+			action.BackgroundColor3 = COLORS.grey
+		end
+	end
+
+	local nextMultiplier = Format.multiplier(Rules.multiplier(rebirths + 1))
+	rebirthInfo.Text = `Rebirth n°{rebirths + 1}\nPrix : {Format.abbreviate(cost)} pièces\n`
+		.. `Gains : ×{nextMultiplier} au lieu de ×{Format.multiplier(multiplier)}\n`
+		.. "Tes pièces et tes pioches repartent de zéro."
+	if ready then
+		rebirthConfirm.Text = "Faire un rebirth"
+		rebirthConfirm.BackgroundColor3 = COLORS.purple
+	else
+		rebirthConfirm.Text = `Encore {Format.abbreviate(math.ceil(cost - coins))} pièces`
+		rebirthConfirm.BackgroundColor3 = COLORS.grey
+	end
+end
+
+local function renderBanner()
+	banner.Visible = player:GetAttribute("DataNotSaved") == true
+end
+
+for _, attribute in { "Coins", "Rebirths", "Equipped", "Owned" } do
+	player:GetAttributeChangedSignal(attribute):Connect(render)
+end
+player:GetAttributeChangedSignal("DataNotSaved"):Connect(renderBanner)
+
+notifyRemote.OnClientEvent:Connect(function(message: string, kind: string?)
+	toast(message, kind)
+end)
+
+purchaseGranted.OnClientEvent:Connect(function(productId: number)
+	local granted = Rules.product(productId)
+	toast(if granted then `Merci ! {granted.label}` else "Merci pour ton achat !", "success")
+end)
+
+-- « +12 » qui s'envole à côté du compteur à chaque coup de pioche réussi.
+minedRemote.OnClientEvent:Connect(function(_rock, amount: number)
+	if type(amount) ~= "number" then
+		return
+	end
+	local pop = text({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(1.04, 0.25),
+		Size = UDim2.fromScale(0.45, 0.35),
+		Font = TITLE_FONT,
+		Text = `+{Format.gain(amount)}`,
+		TextColor3 = COLORS.gold,
+		TextStrokeTransparency = 0.4,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 30)
+	pop.Parent = statsFrame
+	local rise = TweenService:Create(pop, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.fromScale(1.04, -0.15),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	})
+	rise:Play()
+	rise.Completed:Once(function()
+		pop:Destroy()
+	end)
+end)
+
+render()
+renderBanner()
+screen.Parent = playerGui -- en dernier : l'interface apparaît d'un coup, déjà remplie
+]]></ProtectedString>
+					</Properties>
+				</Item>
+				<Item class="LocalScript" referent="RBX00000000000000000000000000000018">
+					<Properties>
+						<string name="Name">RockLabels</string>
+						<ProtectedString name="Source"><![CDATA[-- StarterPlayer/StarterPlayerScripts/Client/RockLabels (LocalScript)
+-- Affiche au-dessus de chaque rocher son nom, ses points de vie, et la pioche requise si la pioche
+-- équipée ne suffit pas. Le serveur ne pose que des attributs (Hp, MaxHp, Broken, RockType) ;
+-- les étiquettes sont créées ici, côté client. Marche aussi avec StreamingEnabled : les rochers qui
+-- arrivent ou repartent sont suivis par leurs tags.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Format = require(Shared:WaitForChild("Format"))
+local Rules = require(Shared:WaitForChild("Rules"))
+
+local ROCK_TAG = "Rock"
+local OK_COLOR = Color3.fromRGB(255, 255, 255)
+local LOCKED_COLOR = Color3.fromRGB(255, 110, 110)
+
+type Label = { update: () -> (), connections: { RBXScriptConnection }, gui: BillboardGui }
+local labels: { [Instance]: Label } = {}
+
+local function detach(instance: Instance)
+	local label = labels[instance]
+	if not label then
+		return
+	end
+	labels[instance] = nil
+	for _, connection in label.connections do
+		connection:Disconnect()
+	end
+	label.gui:Destroy()
+end
+
+local function attach(instance: Instance)
+	if labels[instance] or not instance:IsA("BasePart") then
+		return
+	end
+	local rock = instance
+	local info = Rules.rock(rock:GetAttribute("RockType"))
+	if not info then
+		return
+	end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "RockLabel"
+	gui.Adornee = rock
+	gui.Size = UDim2.fromScale(5, 1.5) -- en studs pour un BillboardGui : l'étiquette rapetisse avec la distance
+	gui.StudsOffset = Vector3.new(0, rock.Size.Y / 2 + 1.5, 0)
+	gui.MaxDistance = 50
+	gui.LightInfluence = 0
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Size = UDim2.fromScale(1, 0.5)
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.TextScaled = true
+	nameLabel.TextStrokeTransparency = 0.3
+	nameLabel.Parent = gui
+
+	local bar = Instance.new("Frame")
+	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Position = UDim2.fromScale(0.5, 0.58)
+	bar.Size = UDim2.fromScale(0.8, 0.36)
+	bar.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+	bar.BackgroundTransparency = 0.2
+	local barCorner = Instance.new("UICorner")
+	barCorner.CornerRadius = UDim.new(0.5, 0)
+	barCorner.Parent = bar
+	bar.Parent = gui
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Rules.color(info.color):Lerp(Color3.new(1, 1, 1), 0.35)
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0.5, 0)
+	fillCorner.Parent = fill
+	fill.Parent = bar
+
+	local hpLabel = Instance.new("TextLabel")
+	hpLabel.BackgroundTransparency = 1
+	hpLabel.Size = UDim2.fromScale(1, 1)
+	hpLabel.ZIndex = 2
+	hpLabel.Font = Enum.Font.GothamBold
+	hpLabel.TextColor3 = Color3.new(1, 1, 1)
+	hpLabel.TextScaled = true
+	hpLabel.TextStrokeTransparency = 0.4
+	hpLabel.Parent = bar
+
+	local fillTween: Tween? = nil
+	local function update()
+		local hp = rock:GetAttribute("Hp") or 0
+		local maxHp = rock:GetAttribute("MaxHp") or info.hp
+		gui.Enabled = rock:GetAttribute("Broken") ~= true
+		local ratio = if maxHp > 0 then math.clamp(hp / maxHp, 0, 1) else 0
+		if fillTween then
+			fillTween:Cancel()
+		end
+		fillTween = TweenService:Create(fill, TweenInfo.new(0.12), { Size = UDim2.fromScale(ratio, 1) })
+		fillTween:Play()
+		hpLabel.Text = `{Format.abbreviate(math.ceil(hp))} / {Format.abbreviate(maxHp)}`
+
+		if Rules.canMine(player:GetAttribute("Equipped"), info.id) then
+			nameLabel.Text = info.name
+			nameLabel.TextColor3 = OK_COLOR
+		else
+			local needed = Rules.pickaxe(info.minPickaxe)
+			nameLabel.Text = if needed then `{info.name} · {needed.name} requise` else info.name
+			nameLabel.TextColor3 = LOCKED_COLOR
+		end
+	end
+
+	labels[rock] = {
+		update = update,
+		gui = gui,
+		connections = {
+			rock:GetAttributeChangedSignal("Hp"):Connect(update),
+			rock:GetAttributeChangedSignal("Broken"):Connect(update),
+		},
+	}
+	update()
+	gui.Parent = rock
+end
+
+for _, rock in CollectionService:GetTagged(ROCK_TAG) do
+	attach(rock)
+end
+CollectionService:GetInstanceAddedSignal(ROCK_TAG):Connect(attach)
+CollectionService:GetInstanceRemovedSignal(ROCK_TAG):Connect(detach)
+
+-- Changer de pioche change les rochers « verrouillés ».
+player:GetAttributeChangedSignal("Equipped"):Connect(function()
+	for _, label in labels do
+		label.update()
+	end
+end)
+]]></ProtectedString>
+					</Properties>
+				</Item>
+			</Item>
+		</Item>
+	</Item>
+</roblox>

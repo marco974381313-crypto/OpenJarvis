@@ -2,7 +2,7 @@
 
 Un simulateur de minage complet, construit avec les skills Roblox de ce dépôt. Les joueurs cassent des rochers pour gagner des pièces. Ils achètent des pioches et des niveaux de **Force de frappe** (+25 % de dégâts par niveau, avec « Acheter max »). Ils font des rebirths pour multiplier leurs gains et **débloquer de nouvelles zones** : Améthyste après 1 rebirth, Rubis après 3, Météorite après 6. Ils peuvent aussi acheter 5 000 pièces pour 49 Robux.
 
-**Le jeu est publié sur Roblox** : https://www.roblox.com/games/92870417355613 (privé tant qu'il n'a pas été rendu public, voir « Mettre en ligne »).
+**Le jeu est publié sur Roblox** : https://www.roblox.com/games/92870417355613. Il est public pour les joueurs de 16 ans et plus depuis le 11/12/2026 ; l'ouverture aux moins de 16 ans demande les étapes de « Atteignez plus de joueurs » dans le Creator Hub (voir « Mettre en ligne »).
 
 - **Sauvegarde** des pièces, des pioches débloquées, de la pioche équipée, des niveaux de Force de frappe et du nombre de rebirths. Elle utilise un verrou de session : un seul serveur écrit les données d'un joueur, et rien n'est jamais sauvegardé à partir de données mal chargées.
 - **Minage décidé par le serveur.** Le client n'envoie aucun dégât ni aucun gain. Le serveur vérifie le délai entre deux coups, la distance, la pioche équipée, le niveau de pioche demandé par le rocher et les rebirths demandés par la zone.

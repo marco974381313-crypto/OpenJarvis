@@ -4,7 +4,7 @@ description: "Concevoir une communication client-serveur sécurisée dans Roblox
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.3.0"
+    version: "0.3.1"
     tags: [roblox, luau, networking, security, multiplayer, gamedev]
 ---
 
@@ -244,15 +244,22 @@ local WEAPONS = table.freeze({ -- clé = nom exact du Tool
 })
 local RANGE_MARGIN = 4 -- studs tolérés en plus pour la latence
 local COOLDOWN_MARGIN = 0.1 -- secondes tolérées en moins, pour ne pas refuser les vrais coups
+-- Valeurs réellement acceptées par le serveur, donc ce qu'un tricheur peut atteindre :
+-- portée = range + RANGE_MARGIN (12 studs pour l'épée), un coup toutes les cooldown - COOLDOWN_MARGIN (0,4 s).
 local DEBUG = false -- true : affiche la raison de chaque refus pendant les tests
 
 local lastHit: { [Player]: number } = {}
 
-local function refuse(player: Player, reason: string)
-	RemoteGuard.reject(player, reason)
+local function debugLog(player: Player, reason: string)
 	if DEBUG then
 		print(`Coup refusé pour {player.Name} : {reason}`)
 	end
+end
+
+-- Refus suspect : compté pour repérer les tricheurs, et affiché en mode DEBUG.
+local function refuse(player: Player, reason: string)
+	RemoteGuard.reject(player, reason)
+	debugLog(player, reason)
 end
 
 local function aliveHumanoid(character: Model?): Humanoid?
@@ -294,7 +301,9 @@ RemoteGuard.connect(meleeHit, 6, 3, function(attacker: Player, target: unknown)
 	local tool = character and character:FindFirstChildOfClass("Tool")
 	local weapon = tool and WEAPONS[tool.Name]
 	if not aliveHumanoid(character) or not weapon then
-		return -- mort ou désarmé à cause de la latence : fréquent et pas forcément de la triche
+		-- Mort ou désarmé à cause de la latence : fréquent et pas forcément de la triche, donc pas compté.
+		debugLog(attacker, if weapon then "attaquant mort" else "aucune arme connue en main")
+		return
 	end
 	local now = os.clock()
 	if now - (lastHit[attacker] or 0) < weapon.cooldown - COOLDOWN_MARGIN then
@@ -327,8 +336,9 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 ```
 
-- **Ce que cette version n'empêche pas** : un exploiteur contrôle la position de son personnage. Il peut se téléporter près d'une cible, puis frapper à la cadence maximale de l'arme. Seul un contrôle des déplacements côté serveur (section 9) réduit ce risque. Ne promets jamais qu'un exploit est devenu « impossible » : dis ce qui est bloqué et ce qui reste.
-- **Rester jouable** : garde des marges (portée, cadence) pour la latence. Un serveur plus strict que le client refuse de vrais coups, et les joueurs honnêtes le sentent tout de suite. Active `DEBUG` pendant les tests pour voir chaque refus.
+- **Ce que cette version n'empêche pas** : un exploiteur contrôle la position de son personnage. Il peut se téléporter près d'une cible, puis frapper à la cadence maximale acceptée. Seul un contrôle des déplacements côté serveur (section 9) réduit ce risque. Ne promets jamais qu'un exploit est devenu « impossible » : dis ce qui est bloqué et ce qui reste.
+- **Les marges profitent aussi aux tricheurs.** Avec les valeurs ci-dessus, un tricheur frappe jusqu'à 12 studs au lieu de 8 (+50 % de portée) et toutes les 0,4 s au lieu de 0,5 (+25 % de cadence). Quand tu décris le résultat, annonce ces valeurs réellement acceptées, jamais celles de l'arme seule. Garde les marges petites. Pour les resserrer sans gêner les joueurs honnêtes, le serveur peut garder un court historique des positions (une par Heartbeat sur environ 1 s) et vérifier la distance au moment du coup, en remontant de la latence de l'attaquant (`player:GetNetworkPing()`).
+- **Rester jouable** : garde quand même des marges pour la latence. Un serveur plus strict que le client refuse de vrais coups, et les joueurs honnêtes le sentent tout de suite. Active `DEBUG` pendant les tests pour voir chaque refus, y compris ceux qui ne sont pas comptés (attaquant mort ou désarmé).
 - **Migration** : supprime l'ancien remote qui acceptait des dégâts, ou vide son handler. Sinon les exploiteurs continuent de l'utiliser.
 - Option plus stricte : relier chaque coup à un vrai coup d'épée. Le serveur note l'heure de `tool.Activated` (cet événement se déclenche aussi côté serveur pour un Tool tenu par un joueur), et refuse un coup qui ne suit pas un coup d'épée récent.
 
@@ -352,7 +362,7 @@ end)
 
 ## 10. Débogage
 
-- Teste avec **Test → Clients and Servers → Local Server avec 2 joueurs ou plus** (les noms exacts varient selon la version de Studio). Le mode Play en solo cache de nombreux bugs de réplication.
+- Teste avec **Test → Clients and Servers → Local Server avec 2 joueurs ou plus** (les noms exacts varient selon la version de Studio). Le mode Play en solo exécute bien un serveur et un client, et suffit pour vérifier qu'un remote arrive et que son handler tourne. Il ne montre pas ce que voient les autres joueurs : pour tout ce qui implique un deuxième joueur (une cible, la réplication vers les autres), il faut Local Server.
 - En Play solo, bascule la vue Current Client/Server pour voir ce que chaque côté possède réellement.
 - La Developer Console (F9) affiche les statistiques réseau, et le MicroProfiler montre les pics réseau.
 - « Ça marche pour moi mais pas pour les autres joueurs » signifie presque toujours qu'un client a changé quelque chose qui n'est pas répliqué. Déplace ce changement côté serveur.
@@ -364,4 +374,5 @@ end)
 - Si le code existant de l'utilisateur fait confiance aux valeurs du client, explique l'exploit en une phrase et montre la version corrigée.
 - Branche chaque remote derrière `RemoteGuard` (section 3), y compris ceux que l'utilisateur n'a pas mentionnés mais que ton code ajoute.
 - Sois honnête sur ce qui reste exploitable (téléportation, cadence maximale) et garde la version corrigée jouable pour les joueurs honnêtes (marges de latence).
+- Quand tu proposes des tests, donne pour chacun les préconditions (outil en main, nombre de joueurs, mode de test) et le résultat attendu, en suivant l'ordre réel des vérifications du code.
 - N'affirme pas un comportement du moteur que tu n'as pas vérifié (par exemple l'effet exact de NaN sur `Health`) : dis plutôt que la valeur est refusée. Ne présente pas comme un fait une supposition sur du code que l'utilisateur n'a pas montré.

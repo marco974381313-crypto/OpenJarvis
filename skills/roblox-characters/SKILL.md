@@ -4,7 +4,7 @@ description: "Programmer les personnages des joueurs et les PNJ dans Roblox. Cou
 license: Apache-2.0
 metadata:
   openjarvis:
-    version: "0.3.0"
+    version: "0.3.1"
     tags: [roblox, luau, characters, humanoid, animation, npc, pathfinding, gamedev]
 ---
 
@@ -117,7 +117,8 @@ Le garde ci-dessous est un modèle complet pour tout PNJ qui patrouille et pours
 - contourne les murs avec PathfindingService, avec `ComputeAsync` dans un `pcall` et un repli explicite : ligne droite en attendant, puis point de patrouille suivant si un point reste inaccessible ;
 - rappelle `MoveTo` à chaque tour, donc son délai d'environ 8 s ne s'écoule jamais, et saute puis recalcule son chemin s'il reste coincé ;
 - poursuit sous 30 studs et lâche au-delà de 45 : l'écart évite d'hésiter à la limite ;
-- **abandonne une cible inaccessible** (sur un rebord, derrière une grille) quand il ne s'en rapproche plus, puis l'ignore 5 s, au lieu de poursuivre sans fin ;
+- **abandonne une cible inaccessible** (sur un rebord, derrière une grille) quand il ne s'en rapproche plus, puis l'ignore 5 s, au lieu de poursuivre sans fin. Il mesure ce progrès le long du chemin, pas en ligne droite, pour ne pas lâcher une cible accessible pendant un long détour ;
+- reste en laisse : il ne se laisse pas attirer à plus de 80 studs de sa patrouille, et s'arrête au contact au lieu de pousser le joueur ;
 - réapparaît après sa mort, et gère autant de gardes que tu veux grâce à CollectionService.
 
 ```lua
@@ -131,6 +132,7 @@ local Players = game:GetService("Players")
 local DETECT_RANGE = 30 -- commence la poursuite sous cette distance
 local LOSE_RANGE = 45 -- lâche la cible au-delà
 local CONTACT_RANGE = 4 -- au contact : c'est ici qu'une attaque infligerait ses dégâts, côté serveur
+local LEASH_RANGE = 80 -- distance maximale à son prochain point de patrouille pendant une poursuite
 local PATROL_SPEED = 8
 local CHASE_SPEED = 18 -- au-dessus des 16 d'un joueur, sinon le garde est toujours semé
 local TICK = 0.1 -- une décision toutes les 0,1 s
@@ -248,6 +250,20 @@ local function runGuard(guard: Model, template: Model)
 		humanoid:MoveTo(waypoint.Position) -- rappelé à chaque tour : le délai de 8 s de MoveTo ne s'écoule jamais
 	end
 
+	-- Longueur du trajet restant vers `to` : le long du chemin s'il existe, sinon en ligne droite.
+	-- Mesurer le progrès ainsi évite d'abandonner une cible accessible pendant un long détour.
+	local function remainingRoute(to: Vector3): number
+		if waypointIndex > #waypoints then
+			return (to - root.Position).Magnitude
+		end
+		local length, from = 0, root.Position
+		for i = waypointIndex, #waypoints do
+			length += (waypoints[i].Position - from).Magnitude
+			from = waypoints[i].Position
+		end
+		return length + (to - from).Magnitude
+	end
+
 	local function nearestTarget(): (Player?, number)
 		local best, bestDistance = nil, DETECT_RANGE
 		local now = os.clock()
@@ -288,11 +304,12 @@ local function runGuard(guard: Model, template: Model)
 		local now = os.clock()
 
 		if state == "patrol" then
-			local found, distance = nearestTarget()
+			local found = nearestTarget()
 			if found then
 				state, target = "chase", found
 				humanoid.WalkSpeed = CHASE_SPEED
-				waypoints, checkpointTime, checkpointDistance = {}, now, distance
+				-- Premier point de mesure « infini » : la première fenêtre sert à calculer un vrai chemin.
+				waypoints, checkpointTime, checkpointDistance = {}, now, math.huge
 			end
 		end
 
@@ -301,17 +318,22 @@ local function runGuard(guard: Model, template: Model)
 			local distance = if targetRoot then (targetRoot.Position - root.Position).Magnitude else math.huge
 			if not targetRoot or distance > LOSE_RANGE then
 				backToPatrol(false) -- cible perdue, morte ou partie
+			elseif flatDistance(points[patrolIndex].Position, root.Position) > LEASH_RANGE then
+				backToPatrol(true) -- trop loin de sa zone : on ne se laisse pas attirer n'importe où
 			elseif distance <= CONTACT_RANGE then
 				checkpointTime, checkpointDistance = now, distance
-				humanoid:MoveTo(targetRoot.Position)
+				humanoid:MoveTo(root.Position) -- s'arrête au contact au lieu de pousser le joueur
 				-- Attaque ici, avec un délai entre deux coups (voir roblox-networking pour les dégâts côté serveur).
-			elseif now - checkpointTime >= GIVE_UP_AFTER and distance > checkpointDistance - 2 then
-				backToPatrol(true) -- ne se rapproche plus : cible inaccessible, on l'ignore un moment
 			else
-				if now - checkpointTime >= GIVE_UP_AFTER then
-					checkpointTime, checkpointDistance = now, distance
+				local route = remainingRoute(targetRoot.Position)
+				if now - checkpointTime >= GIVE_UP_AFTER and route > checkpointDistance - 2 then
+					backToPatrol(true) -- ne se rapproche plus : cible inaccessible, on l'ignore un moment
+				else
+					if now - checkpointTime >= GIVE_UP_AFTER then
+						checkpointTime, checkpointDistance = now, route
+					end
+					stepToward(targetRoot.Position)
 				end
-				stepToward(targetRoot.Position)
 			end
 		end
 
@@ -365,7 +387,7 @@ Mise en place et tests :
 Autres conseils :
 
 - `humanoid:MoveTo(point)` suivi de `MoveToFinished:Wait()` convient pour une marche scriptée simple (une cinématique), pas pour un PNJ qui doit réagir en chemin.
-- Nombreux PNJ : décale leurs mises à jour, réduis le travail quand aucun joueur n'est proche, et envisage un `AnimationController` sans Humanoid complet pour les foules purement décoratives.
+- Nombreux PNJ : décale leurs mises à jour, réduis le travail quand aucun joueur n'est proche, et envisage un `AnimationController` sans Humanoid complet pour les foules purement décoratives. `ComputeAsync` bloque la boucle d'un garde pendant le calcul : négligeable pour quelques gardes, mais avec beaucoup de PNJ, calcule les chemins dans un thread à part (`task.spawn`) et garde la dernière décision en attendant.
 - Les pets qui suivent un joueur ne sont généralement pas des Humanoids. Ce sont des modèles ancrés ou pilotés par `AlignPosition`, décalés par rapport à la pièce racine du propriétaire, mis à jour côté client pour la fluidité ; le serveur ne garde que la liste des pets équipés.
 
 ## 7. Autorité sur les déplacements et contrôles de cohérence

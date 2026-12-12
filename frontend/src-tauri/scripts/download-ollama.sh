@@ -124,7 +124,24 @@ case "$ARCHIVE_TYPE" in
         fi
         ;;
     zip)
-        unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        # Some runners (GitHub's windows-11-arm image) ship Git Bash without
+        # unzip, so fall back to Python's zipfile module, then PowerShell.
+        if command -v unzip &>/dev/null && unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"; then
+            :
+        elif command -v python3 &>/dev/null && python3 -m zipfile -e "$ARCHIVE_FILE" "$OLLAMA_TMP_DIR"; then
+            :
+        elif command -v python &>/dev/null && python -m zipfile -e "$ARCHIVE_FILE" "$OLLAMA_TMP_DIR"; then
+            :
+        elif command -v powershell.exe &>/dev/null; then
+            # Expand-Archive only accepts a .zip extension.
+            mv "$ARCHIVE_FILE" "$ARCHIVE_FILE.zip"
+            ARCHIVE_FILE="$ARCHIVE_FILE.zip"
+            powershell.exe -NoProfile -Command \
+                "Expand-Archive -LiteralPath '$(cygpath -w "$ARCHIVE_FILE")' -DestinationPath '$(cygpath -w "$OLLAMA_TMP_DIR")' -Force"
+        else
+            echo "No ZIP extractor found. Install unzip or Python 3."
+            exit 1
+        fi
         ;;
 esac
 

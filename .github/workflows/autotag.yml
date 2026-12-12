@@ -11,6 +11,10 @@ permissions:
 
 jobs:
   tag:
+    # Only the upstream project tags releases. A fork has no release tags
+    # (vX.Y.Z), so the job would fail on every push, and dispatching the
+    # PyPI and desktop release workflows from a fork is never wanted.
+    if: github.repository == 'open-jarvis/OpenJarvis'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

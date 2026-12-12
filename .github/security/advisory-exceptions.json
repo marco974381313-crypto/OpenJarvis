@@ -94,6 +94,23 @@
       "reason": "The current OS credential-store backend requires Zbus 5 derive macros. This is a maintenance-only migration notice, not a vulnerability; changing the backend requires separate credential persistence validation.",
       "upstream": "https://rustsec.org/advisories/RUSTSEC-2026-0372.html",
       "expires": "2026-12-16"
+    },
+    {
+      "lockfile": "uv.lock",
+      "package": "orjson",
+      "version": "3.11.7",
+      "only_parents": {
+        "dspy": "3.5.0",
+        "lmnr": "0.7.42"
+      },
+      "advisories": [
+        "PYSEC-2026-4403",
+        "PYSEC-2026-4405",
+        "PYSEC-2026-4406"
+      ],
+      "reason": "No patched orjson release exists: every version through 3.13.0 is affected. OpenJarvis never imports orjson; it is locked only through the optional learning-dspy extra (DSPy) and the optional openhands extra (OpenHands SDK via Laminar tracing), so a base install does not contain it. Upgrade as soon as a fixed release ships and drop this exception; until then avoid those extras on servers exposed to untrusted input.",
+      "upstream": "https://osv.dev/vulnerability/PYSEC-2026-4403",
+      "expires": "2027-01-11"
     }
   ]
 }
